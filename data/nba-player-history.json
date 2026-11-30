@@ -1,0 +1,1240 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-11-30T17:33:33.688129+00:00",
+  "usage": "display_only",
+  "coverage": {
+    "missingRecentNbaSamples": 18,
+    "withVerifiedPriorHistory": 18,
+    "withoutVerifiedPriorHistory": []
+  },
+  "players": {
+    "1627732": {
+      "nbaId": "1627732",
+      "sourceId": "3907387",
+      "name": "Ben Simmons",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA",
+          "phase": "例行賽",
+          "season": "2024-25",
+          "team": "多隊合計",
+          "games": 51,
+          "points": 5,
+          "rebounds": 4.7,
+          "assists": 5.6,
+          "minutes": 22,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3907387?region=us&lang=en",
+              "sha256": "22fd1bd16cbc8427997e0c3cb8b7771e0f15beed084101a2f0db4138744fb75f"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3907387/stats?region=us&lang=en",
+              "sha256": "6d2d98c13f85d61930184e79876413b10bb5102d2fb46406cc18f73e885d8907"
+            }
+          ]
+        },
+        {
+          "league": "NBA",
+          "phase": "例行賽",
+          "season": "2023-24",
+          "team": "Brooklyn Nets",
+          "games": 15,
+          "points": 6.1,
+          "rebounds": 7.9,
+          "assists": 5.7,
+          "minutes": 23.9,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3907387?region=us&lang=en",
+              "sha256": "22fd1bd16cbc8427997e0c3cb8b7771e0f15beed084101a2f0db4138744fb75f"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3907387/stats?region=us&lang=en",
+              "sha256": "6d2d98c13f85d61930184e79876413b10bb5102d2fb46406cc18f73e885d8907"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "checkedAt": "2026-11-30T17:33:33.688129+00:00",
+          "reason": "ValueError"
+        }
+      ]
+    },
+    "1631215": {
+      "nbaId": "1631215",
+      "sourceId": "4997530",
+      "name": "Khalifa Diop",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "CLC",
+          "games": 4,
+          "points": 6,
+          "rebounds": 4.8,
+          "assists": 0.3,
+          "minutes": 17,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1631215",
+              "sha256": "9cc02bce000238b0f4cbc08006cfb2e7bfc59475978af6808b4f232347e15618"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1641751": {
+      "nbaId": "1641751",
+      "sourceId": "4433599",
+      "name": "Arthur Kaluma",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "CVL",
+          "games": 9,
+          "points": 18.1,
+          "rebounds": 5.2,
+          "assists": 2.4,
+          "minutes": 32.1,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1641751",
+              "sha256": "506e3ee38f16c92ec39613f8cf0cc71c97934d6a197da1d42ebf6f58fcc65eed"
+            }
+          ]
+        },
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "例行賽",
+          "season": "2025-26",
+          "team": "SBL",
+          "games": 35,
+          "points": 14.6,
+          "rebounds": 4.9,
+          "assists": 1.6,
+          "minutes": 26.4,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1641751",
+              "sha256": "506e3ee38f16c92ec39613f8cf0cc71c97934d6a197da1d42ebf6f58fcc65eed"
+            }
+          ]
+        },
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2025-26",
+          "team": "SBL",
+          "games": 5,
+          "points": 7.6,
+          "rebounds": 2,
+          "assists": 0.4,
+          "minutes": 10.2,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1641751",
+              "sha256": "506e3ee38f16c92ec39613f8cf0cc71c97934d6a197da1d42ebf6f58fcc65eed"
+            }
+          ]
+        },
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "季後賽",
+          "season": "2025-26",
+          "team": "SBL",
+          "games": 3,
+          "points": 13,
+          "rebounds": 5.3,
+          "assists": 1,
+          "minutes": 32.3,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1641751",
+              "sha256": "506e3ee38f16c92ec39613f8cf0cc71c97934d6a197da1d42ebf6f58fcc65eed"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Texas Longhorns",
+          "games": 33,
+          "points": 12.3,
+          "rebounds": 7.5,
+          "assists": 1.8,
+          "minutes": 29.3,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4433599?region=us&lang=en",
+              "sha256": "303ab68b231cc69587b68b83e6ef10d189387d6dad92a0b8c58f096d7b6e569a"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4433599/stats?region=us&lang=en",
+              "sha256": "2d42b283d079eab84be32e22ac800eee32a7109b60a8e85ff88f221013bc512f"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2023-24",
+          "team": "Kansas State Wildcats",
+          "games": 33,
+          "points": 14.4,
+          "rebounds": 7,
+          "assists": 2,
+          "minutes": 34.5,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4433599?region=us&lang=en",
+              "sha256": "303ab68b231cc69587b68b83e6ef10d189387d6dad92a0b8c58f096d7b6e569a"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4433599/stats?region=us&lang=en",
+              "sha256": "2d42b283d079eab84be32e22ac800eee32a7109b60a8e85ff88f221013bc512f"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1641844": {
+      "nbaId": "1641844",
+      "sourceId": "5148538",
+      "name": "Tarik Biberovic",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "EuroLeague 歐洲籃球聯賽",
+          "phase": "球隊公告賽季樣本",
+          "season": "2025-26",
+          "team": "Fenerbahçe",
+          "games": 36,
+          "points": 10.7,
+          "rebounds": 3.1,
+          "assists": 1.3,
+          "minutes": 23.9,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://www.nba.com/mavs/news/mavericks-acquire-santi-aldama-tarik-biberovic-and-marcus-sasser",
+              "sha256": "364e57f7141efbb0612fbe87e72c52ca3bbd73b477a7942aabbb44f7883f8b25"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "checkedAt": "2026-11-30T17:33:33.688129+00:00",
+          "reason": "ValueError"
+        }
+      ]
+    },
+    "1642369": {
+      "nbaId": "1642369",
+      "sourceId": "5176517",
+      "name": "Michael Ajayi",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "GBO",
+          "games": 8,
+          "points": 15.5,
+          "rebounds": 9.8,
+          "assists": 3.4,
+          "minutes": 30,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1642369",
+              "sha256": "557e3531eb90b2a08d2058dd453be66e2c6facca40ac2af240b9414aba757578"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "Butler Bulldogs",
+          "games": 32,
+          "points": 16.4,
+          "rebounds": 11.1,
+          "assists": 3.2,
+          "minutes": 33.6,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5176517?region=us&lang=en",
+              "sha256": "f0653a34e10733df306529b3fa5007e617d59f763566fc96b4d7b7f9b179c456"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5176517/stats?region=us&lang=en",
+              "sha256": "ba8dfe90ed8b079f11eaf02080b63d93839b643d612f941214ab784e3f35e4b5"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Gonzaga Bulldogs",
+          "games": 34,
+          "points": 6.5,
+          "rebounds": 5.4,
+          "assists": 0.8,
+          "minutes": 18.9,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5176517?region=us&lang=en",
+              "sha256": "f0653a34e10733df306529b3fa5007e617d59f763566fc96b4d7b7f9b179c456"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5176517/stats?region=us&lang=en",
+              "sha256": "ba8dfe90ed8b079f11eaf02080b63d93839b643d612f941214ab784e3f35e4b5"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1642391": {
+      "nbaId": "1642391",
+      "sourceId": "5037878",
+      "name": "Ugonna Onyenso",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "MCC",
+          "games": 5,
+          "points": 9.4,
+          "rebounds": 6.6,
+          "assists": 1,
+          "minutes": 22,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1642391",
+              "sha256": "80c8d53f8ceac9f1c69515dfc6d17182ee260c3aae2188441137100c2a150947"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "Virginia Cavaliers",
+          "games": 36,
+          "points": 6.5,
+          "rebounds": 4.9,
+          "assists": 0.6,
+          "minutes": 18.6,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5037878?region=us&lang=en",
+              "sha256": "a5e577cdb339b0ecdc747c94460edf54b7d0117f09ade722a6e936d45e4605a1"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5037878/stats?region=us&lang=en",
+              "sha256": "0a0f02c2513c3a2deefed114636f46e898ac6fdfb1080e50405af494525191d0"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Kansas State Wildcats",
+          "games": 24,
+          "points": 2.8,
+          "rebounds": 2.4,
+          "assists": 0.1,
+          "minutes": 11.1,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5037878?region=us&lang=en",
+              "sha256": "a5e577cdb339b0ecdc747c94460edf54b7d0117f09ade722a6e936d45e4605a1"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5037878/stats?region=us&lang=en",
+              "sha256": "0a0f02c2513c3a2deefed114636f46e898ac6fdfb1080e50405af494525191d0"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1642850": {
+      "nbaId": "1642850",
+      "sourceId": "5061603",
+      "name": "Thomas Sorber",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Georgetown Hoyas",
+          "games": 24,
+          "points": 14.5,
+          "rebounds": 8.5,
+          "assists": 2.4,
+          "minutes": 31.3,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5061603?region=us&lang=en",
+              "sha256": "98c9f3db6b6e1536f09dd5b7a7b8b5c49c295826c1e769db3182d35ad5776028"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5061603/stats?region=us&lang=en",
+              "sha256": "4f23110b4b98bce46d075249a4c88b8ec12d1ab8d9e8e00292f387b275cec5c9"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "checkedAt": "2026-11-30T17:33:33.688129+00:00",
+          "reason": "ValueError"
+        }
+      ]
+    },
+    "1642927": {
+      "nbaId": "1642927",
+      "sourceId": "4432586",
+      "name": "Nate Bittle",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "多隊合計",
+          "games": 3,
+          "points": 21,
+          "rebounds": 6.7,
+          "assists": 2,
+          "minutes": 27,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1642927",
+              "sha256": "ca70c7cc64cc60888139fb1c41b8023a4042d1144583e8ea8e7209763ae02cbe"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "Oregon Ducks",
+          "games": 25,
+          "points": 16.8,
+          "rebounds": 6.9,
+          "assists": 2.6,
+          "minutes": 31.1,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4432586?region=us&lang=en",
+              "sha256": "2a082f01524547d95d961943407f7573fd27c8c90823f695336e4dcba853a2be"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4432586/stats?region=us&lang=en",
+              "sha256": "a230d99f8835e5d69581b7bc6b45db97aa02e5af828ccfd872a35c0d6343d454"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Oregon Ducks",
+          "games": 35,
+          "points": 14.2,
+          "rebounds": 7.6,
+          "assists": 1.9,
+          "minutes": 27.7,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4432586?region=us&lang=en",
+              "sha256": "2a082f01524547d95d961943407f7573fd27c8c90823f695336e4dcba853a2be"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4432586/stats?region=us&lang=en",
+              "sha256": "a230d99f8835e5d69581b7bc6b45db97aa02e5af828ccfd872a35c0d6343d454"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1643113": {
+      "nbaId": "1643113",
+      "sourceId": "4702099",
+      "name": "Zack Austin",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "CLC",
+          "games": 6,
+          "points": 22,
+          "rebounds": 4.5,
+          "assists": 1.7,
+          "minutes": 33.3,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1643113",
+              "sha256": "8b3fcf1ad9da70fafd617bb956ab373a95fe8b18eea334e24f07b5b39935f77a"
+            }
+          ]
+        },
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2025-26",
+          "team": "OKL",
+          "games": 14,
+          "points": 9.6,
+          "rebounds": 3.1,
+          "assists": 0.9,
+          "minutes": 24.4,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1643113",
+              "sha256": "8b3fcf1ad9da70fafd617bb956ab373a95fe8b18eea334e24f07b5b39935f77a"
+            }
+          ]
+        },
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "例行賽",
+          "season": "2025-26",
+          "team": "OKL",
+          "games": 6,
+          "points": 20.3,
+          "rebounds": 5.5,
+          "assists": 2.2,
+          "minutes": 34.5,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1643113",
+              "sha256": "8b3fcf1ad9da70fafd617bb956ab373a95fe8b18eea334e24f07b5b39935f77a"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Pittsburgh Panthers",
+          "games": 32,
+          "points": 9.2,
+          "rebounds": 4.7,
+          "assists": 0.7,
+          "minutes": 32.1,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4702099?region=us&lang=en",
+              "sha256": "b2e5fdfafce844296bfcb2b86d29e7766b8ed26915fec264c1e6c76fc40ffa7e"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4702099/stats?region=us&lang=en",
+              "sha256": "9d535a576c6e7c8b55fa120292b146d9126e48a0ca90dff835fe642ff3166655"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2023-24",
+          "team": "Pittsburgh Panthers",
+          "games": 33,
+          "points": 6.5,
+          "rebounds": 4.2,
+          "assists": 0.9,
+          "minutes": 22.7,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4702099?region=us&lang=en",
+              "sha256": "b2e5fdfafce844296bfcb2b86d29e7766b8ed26915fec264c1e6c76fc40ffa7e"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4702099/stats?region=us&lang=en",
+              "sha256": "9d535a576c6e7c8b55fa120292b146d9126e48a0ca90dff835fe642ff3166655"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1643519": {
+      "nbaId": "1643519",
+      "sourceId": "5101845",
+      "name": "Jayden Quaintance",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "Kentucky Wildcats",
+          "games": 4,
+          "points": 5,
+          "rebounds": 5,
+          "assists": 0.5,
+          "minutes": 16.5,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5101845?region=us&lang=en",
+              "sha256": "af07d040b0941cd23cbb2fa62efff9c410fdf8ef97987a35a80c0c1cc8d1ca12"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5101845/stats?region=us&lang=en",
+              "sha256": "d3898d0e04f485cb6645a31adeeb9024f8500fa004236cbf009c269b5c871d13"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Arizona State Sun Devils",
+          "games": 24,
+          "points": 9.4,
+          "rebounds": 7.9,
+          "assists": 1.5,
+          "minutes": 29.7,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5101845?region=us&lang=en",
+              "sha256": "af07d040b0941cd23cbb2fa62efff9c410fdf8ef97987a35a80c0c1cc8d1ca12"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5101845/stats?region=us&lang=en",
+              "sha256": "d3898d0e04f485cb6645a31adeeb9024f8500fa004236cbf009c269b5c871d13"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "checkedAt": "2026-11-30T17:33:33.688129+00:00",
+          "reason": "ValueError"
+        }
+      ]
+    },
+    "1643539": {
+      "nbaId": "1643539",
+      "sourceId": "5105571",
+      "name": "Henri Veesaar",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "North Carolina Tar Heels",
+          "games": 31,
+          "points": 17,
+          "rebounds": 8.7,
+          "assists": 2.1,
+          "minutes": 31.5,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105571?region=us&lang=en",
+              "sha256": "a4c5939838c3bd8fa034d1565f61175f774271d74571a5e7bd6eea639fb31549"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105571/stats?region=us&lang=en",
+              "sha256": "f5ee407009a0a24d508915e05102b029736b2f5819f694d7501f508faff1bc69"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Arizona Wildcats",
+          "games": 37,
+          "points": 9.4,
+          "rebounds": 5,
+          "assists": 1.3,
+          "minutes": 20.8,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105571?region=us&lang=en",
+              "sha256": "a4c5939838c3bd8fa034d1565f61175f774271d74571a5e7bd6eea639fb31549"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105571/stats?region=us&lang=en",
+              "sha256": "f5ee407009a0a24d508915e05102b029736b2f5819f694d7501f508faff1bc69"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "checkedAt": "2026-11-30T17:33:33.688129+00:00",
+          "reason": "ValueError"
+        }
+      ]
+    },
+    "1643548": {
+      "nbaId": "1643548",
+      "sourceId": "5105626",
+      "name": "Tyler Bilodeau",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "LIN",
+          "games": 9,
+          "points": 12.6,
+          "rebounds": 6.2,
+          "assists": 1.7,
+          "minutes": 26.2,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1643548",
+              "sha256": "d87602970c1843d9f09437581fe1b81e3f55f99deb30ab3670e765f0b1951687"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "UCLA Bruins",
+          "games": 31,
+          "points": 17.6,
+          "rebounds": 5.6,
+          "assists": 1.1,
+          "minutes": 30.2,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105626?region=us&lang=en",
+              "sha256": "beceadc19f122a51d808286dc5cbb6b9c172de4b2e84dd2f82f9ff5a0112e4d6"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105626/stats?region=us&lang=en",
+              "sha256": "140c1d332617f16250bda5fd51b8846ef121920901d359446fea64f4fa439e3b"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "UCLA Bruins",
+          "games": 33,
+          "points": 13.5,
+          "rebounds": 4.6,
+          "assists": 1.5,
+          "minutes": 26.4,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105626?region=us&lang=en",
+              "sha256": "beceadc19f122a51d808286dc5cbb6b9c172de4b2e84dd2f82f9ff5a0112e4d6"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105626/stats?region=us&lang=en",
+              "sha256": "140c1d332617f16250bda5fd51b8846ef121920901d359446fea64f4fa439e3b"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1643563": {
+      "nbaId": "1643563",
+      "sourceId": "5105462",
+      "name": "Richie Saunders",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "BYU Cougars",
+          "games": 25,
+          "points": 18,
+          "rebounds": 5.8,
+          "assists": 2.1,
+          "minutes": 31.4,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105462?region=us&lang=en",
+              "sha256": "7221fec18d32965ef86652ac6b8c8026e118101f9f01260a8809362982acaa51"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105462/stats?region=us&lang=en",
+              "sha256": "50b111f0c6811de0b444a0d5455b27a7d35ea32d4bd4373ca33f18a37240fca8"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "BYU Cougars",
+          "games": 35,
+          "points": 16.5,
+          "rebounds": 4.5,
+          "assists": 1.6,
+          "minutes": 29.4,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105462?region=us&lang=en",
+              "sha256": "7221fec18d32965ef86652ac6b8c8026e118101f9f01260a8809362982acaa51"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105462/stats?region=us&lang=en",
+              "sha256": "50b111f0c6811de0b444a0d5455b27a7d35ea32d4bd4373ca33f18a37240fca8"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "checkedAt": "2026-11-30T17:33:33.688129+00:00",
+          "reason": "ValueError"
+        }
+      ]
+    },
+    "1643572": {
+      "nbaId": "1643572",
+      "sourceId": "4684443",
+      "name": "Rafael Castro",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "多隊合計",
+          "games": 9,
+          "points": 14.4,
+          "rebounds": 9.6,
+          "assists": 1.3,
+          "minutes": 27.2,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1643572",
+              "sha256": "328b0f58767fbe7a65ded9855ffdb718a53d7c0e0a20423f4f42d43477a79dd0"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "George Washington Revolutionaries",
+          "games": 29,
+          "points": 15.3,
+          "rebounds": 9.1,
+          "assists": 1.7,
+          "minutes": 27.3,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684443?region=us&lang=en",
+              "sha256": "aa491494d1452e15342f0d84d674a1377874d51da715e4660c76a2e2044e39c4"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684443/stats?region=us&lang=en",
+              "sha256": "7669e77f5b2c2e221e4c203309102b8d22ee4c29bb3bf3450236ba8f3d9efbdd"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "George Washington Revolutionaries",
+          "games": 34,
+          "points": 14,
+          "rebounds": 8.9,
+          "assists": 1.8,
+          "minutes": 29.5,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684443?region=us&lang=en",
+              "sha256": "aa491494d1452e15342f0d84d674a1377874d51da715e4660c76a2e2044e39c4"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684443/stats?region=us&lang=en",
+              "sha256": "7669e77f5b2c2e221e4c203309102b8d22ee4c29bb3bf3450236ba8f3d9efbdd"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1643573": {
+      "nbaId": "1643573",
+      "sourceId": "4684269",
+      "name": "Kylan Boswell",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "GBO",
+          "games": 8,
+          "points": 10.8,
+          "rebounds": 3.3,
+          "assists": 5.8,
+          "minutes": 27.1,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1643573",
+              "sha256": "257af93085ddf5de0a7289330d06c96786365f172c79631a381c5f26729d7df0"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "Illinois Fighting Illini",
+          "games": 30,
+          "points": 12.3,
+          "rebounds": 4,
+          "assists": 3,
+          "minutes": 30.1,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684269?region=us&lang=en",
+              "sha256": "77a8b1eb5eeeb7c625b8337d2f154ad745255d570e46daaf0965077559428524"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684269/stats?region=us&lang=en",
+              "sha256": "6b75d068f4db368c260b8247367f1d96f29d47974123f1e6ad4f1b974d1ad604"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Illinois Fighting Illini",
+          "games": 35,
+          "points": 12.3,
+          "rebounds": 4.8,
+          "assists": 3.4,
+          "minutes": 31,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684269?region=us&lang=en",
+              "sha256": "77a8b1eb5eeeb7c625b8337d2f154ad745255d570e46daaf0965077559428524"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684269/stats?region=us&lang=en",
+              "sha256": "6b75d068f4db368c260b8247367f1d96f29d47974123f1e6ad4f1b974d1ad604"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1643593": {
+      "nbaId": "1643593",
+      "sourceId": "5107251",
+      "name": "Izaiyah Nelson",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "South Florida Bulls",
+          "games": 34,
+          "points": 15.9,
+          "rebounds": 9.6,
+          "assists": 1.2,
+          "minutes": 27.3,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5107251?region=us&lang=en",
+              "sha256": "b141cb18e19960bf84678fa92d49fa511cde94f1cfc136ad411907efeb181b8c"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5107251/stats?region=us&lang=en",
+              "sha256": "92c1520f74a53356e35424777535167691d6d70bb316c2f9bd14cbcfe7f0cec0"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "Arkansas State Red Wolves",
+          "games": 31,
+          "points": 10.6,
+          "rebounds": 8.9,
+          "assists": 0.6,
+          "minutes": 24.1,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5107251?region=us&lang=en",
+              "sha256": "b141cb18e19960bf84678fa92d49fa511cde94f1cfc136ad411907efeb181b8c"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5107251/stats?region=us&lang=en",
+              "sha256": "92c1520f74a53356e35424777535167691d6d70bb316c2f9bd14cbcfe7f0cec0"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "checkedAt": "2026-11-30T17:33:33.688129+00:00",
+          "reason": "ValueError"
+        }
+      ]
+    },
+    "1643595": {
+      "nbaId": "1643595",
+      "sourceId": "4683860",
+      "name": "Quadir Copeland",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "RGV",
+          "games": 8,
+          "points": 11.9,
+          "rebounds": 4.8,
+          "assists": 5.9,
+          "minutes": 33.1,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1643595",
+              "sha256": "89faf59bffb6b7c0b64b520c5554045f51d07b7c2f93a7a954ef5b5827168cc9"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "NC State Wolfpack",
+          "games": 34,
+          "points": 13.9,
+          "rebounds": 3.6,
+          "assists": 6.5,
+          "minutes": 28.8,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4683860?region=us&lang=en",
+              "sha256": "299bb2533693ab41108fe2e37fa4cd2c94541984e094929588d95ec400020930"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4683860/stats?region=us&lang=en",
+              "sha256": "2165a21a3e83ad08588f16fcca0145fe05aae5281f98c582467879bd031cd97f"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "McNeese Cowboys",
+          "games": 35,
+          "points": 9.2,
+          "rebounds": 3.3,
+          "assists": 4.5,
+          "minutes": 21.9,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4683860?region=us&lang=en",
+              "sha256": "299bb2533693ab41108fe2e37fa4cd2c94541984e094929588d95ec400020930"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4683860/stats?region=us&lang=en",
+              "sha256": "2165a21a3e83ad08588f16fcca0145fe05aae5281f98c582467879bd031cd97f"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    },
+    "1643640": {
+      "nbaId": "1643640",
+      "sourceId": "5106261",
+      "name": "Ernest Udeh Jr.",
+      "identityVerifiedAt": "2026-11-30T16:57:02.977226+00:00",
+      "lastCheckedAt": "2026-11-30T17:33:33.688129+00:00",
+      "usage": "display_only",
+      "seasons": [
+        {
+          "league": "NBA G League 發展聯盟",
+          "phase": "開季盃",
+          "season": "2026-27",
+          "team": "CLC",
+          "games": 3,
+          "points": 6.7,
+          "rebounds": 3.3,
+          "assists": 1,
+          "minutes": 17.3,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://gleague.nba.com/player/1643640",
+              "sha256": "127a21a5c06093703fb58e075f766b7146d835bb743b36b48c88bee820c925c6"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2025-26",
+          "team": "Miami Hurricanes",
+          "games": 33,
+          "points": 6.7,
+          "rebounds": 9.2,
+          "assists": 0.5,
+          "minutes": 28.2,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106261?region=us&lang=en",
+              "sha256": "50edbe9d8800a21c52d26d3021cd234418ef86344570ef7bd41f83cbe0f20119"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106261/stats?region=us&lang=en",
+              "sha256": "4a6ceb6f9c5205dbd7140f7fdfa27ed4316f10f2aeecc780b6475cadf0421d5c"
+            }
+          ]
+        },
+        {
+          "league": "NCAA 大學籃球",
+          "phase": "賽季正式賽",
+          "season": "2024-25",
+          "team": "TCU Horned Frogs",
+          "games": 30,
+          "points": 6.6,
+          "rebounds": 7.5,
+          "assists": 1.2,
+          "minutes": 26.6,
+          "verifiedAt": "2026-11-30T17:33:33.688129+00:00",
+          "sources": [
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106261?region=us&lang=en",
+              "sha256": "50edbe9d8800a21c52d26d3021cd234418ef86344570ef7bd41f83cbe0f20119"
+            },
+            {
+              "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106261/stats?region=us&lang=en",
+              "sha256": "4a6ceb6f9c5205dbd7140f7fdfa27ed4316f10f2aeecc780b6475cadf0421d5c"
+            }
+          ]
+        }
+      ],
+      "sourceErrors": []
+    }
+  }
+}

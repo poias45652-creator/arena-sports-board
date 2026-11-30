@@ -4,6 +4,7 @@ import {playerSource} from './sport-player-fetch';
 import {verifiedBasketballIdentity} from './sport-player-profile';
 import {NBA_TEAMS,nbaTeam} from './nba';
 import {nbaPlayerSupplement,type NbaCollegeStats} from './nba-player-supplements';
+import {nbaPlayerHistory,nbaHistoricalStats,type NbaHistoryStats} from './nba-player-history';
 // NBA.com uses different team identifiers from the scoreboard provider.
 const OFFICIAL:Record<string,[number,string]> = {"SAC":[1610612758,"kings"],"HOU":[1610612745,"rockets"],"MIA":[1610612748,"heat"],"NYK":[1610612752,"knicks"],"CLE":[1610612739,"cavaliers"],"UTA":[1610612762,"jazz"],"CHA":[1610612766,"hornets"],"DAL":[1610612742,"mavericks"],"ATL":[1610612737,"hawks"],"MIL":[1610612749,"bucks"],"TOR":[1610612761,"raptors"],"POR":[1610612757,"blazers"],"CHI":[1610612741,"bulls"],"WAS":[1610612764,"wizards"],"DEN":[1610612743,"nuggets"],"MIN":[1610612750,"timberwolves"],"ORL":[1610612753,"magic"],"PHI":[1610612755,"sixers"],"SAS":[1610612759,"spurs"],"OKC":[1610612760,"thunder"],"GSW":[1610612744,"warriors"],"LAC":[1610612746,"clippers"],"NOP":[1610612740,"pelicans"],"BKN":[1610612751,"nets"],"PHX":[1610612756,"suns"],"MEM":[1610612763,"grizzlies"],"IND":[1610612754,"pacers"],"LAL":[1610612747,"lakers"],"BOS":[1610612738,"celtics"],"DET":[1610612765,"pistons"]};
 const aliases:Record<string,string>={GS:'GSW',NO:'NOP',NY:'NYK',SA:'SAS',UTAH:'UTA',WSH:'WAS'};
@@ -18,7 +19,7 @@ function rosterBirthDate(value:unknown){
  const ms=Date.parse(date+' 00:00:00 GMT');
  return Number.isFinite(ms)?new Date(ms).toISOString().slice(0,10):'';
 }
-const person=(r:any)=>({id:Number(r.PLAYER_ID),name:str(r.PLAYER),slug:str(r.PLAYER_SLUG),birthDate:rosterBirthDate(r.BIRTH_DATE),seasonStatsEmpty:false,statsNote:undefined as string|undefined,number:str(r.NUM),position:str(r.POSITION),height:str(r.HEIGHT),weight:str(r.WEIGHT),experience:str(r.EXP),school:str(r.SCHOOL),season:str(r.SEASON),photo:undefined as string|undefined,photoFallback:undefined as string|undefined,href:undefined as string|undefined,country:undefined as string|undefined,draftYear:undefined as string|undefined,supplementalStats:undefined as NbaCollegeStats|undefined,averages:undefined as {season:number;points:number|null;rebounds:number|null;assists:number|null}|null|undefined});
+const person=(r:any)=>({id:Number(r.PLAYER_ID),name:str(r.PLAYER),slug:str(r.PLAYER_SLUG),birthDate:rosterBirthDate(r.BIRTH_DATE),seasonStatsEmpty:false,statsNote:undefined as string|undefined,number:str(r.NUM),position:str(r.POSITION),height:str(r.HEIGHT),weight:str(r.WEIGHT),experience:str(r.EXP),school:str(r.SCHOOL),season:str(r.SEASON),photo:undefined as string|undefined,photoFallback:undefined as string|undefined,href:undefined as string|undefined,country:undefined as string|undefined,draftYear:undefined as string|undefined,supplementalStats:undefined as NbaCollegeStats|NbaHistoryStats|undefined,averages:undefined as {season:number;points:number|null;rebounds:number|null;assists:number|null}|null|undefined});
 export function parseOfficialTeam(data:any,id:string){
  const t=data?.props?.pageProps?.team,expected=officialTeam(id)?.[0];
  if(!expected||Number(t?.id)!==expected||Number(t?.info?.TEAM_ID)!==expected||!Array.isArray(t.roster))throw Error('NBA 球隊資料不符');
@@ -40,7 +41,7 @@ export function parseOfficialPlayer(data:any,id:number){
  const supplement=nbaPlayerSupplement(id,str(i.DISPLAY_FIRST_LAST));
  const rosterSeason=p.roster?.find((r:any)=>Number(r.PLAYER_ID)===id&&Number(r.TeamID)===Number(i.TEAM_ID))?.SEASON;
  return {id,rosterSeason:/^\d{4}$/.test(rosterSeason)?Number(rosterSeason)+1:undefined,officialSeasons:Array.isArray(i.SEASONS)?i.SEASONS as string[]:[],name:str(i.DISPLAY_FIRST_LAST),team:localTeam(Number(i.TEAM_ID)),position:bioText(i.POSITION)||supplement?.bio.position||'',number:str(i.JERSEY),height:bioText(i.HEIGHT)||supplement?.bio.height||'',weight:bioText(i.WEIGHT)||supplement?.bio.weight||'',birthDate:str(i.BIRTHDATE).slice(0,10),country:bioText(i.COUNTRY)||supplement?.bio.country||'',school:bioText(i.SCHOOL)||supplement?.bio.school||'',experience:num(i.SEASON_EXP),draft:{year:str(i.DRAFT_YEAR),round:str(i.DRAFT_ROUND),pick:str(i.DRAFT_NUMBER)},
-  photo:supplement?.photo.path||`https://cdn.nba.com/headshots/nba/latest/1040x760/${id}.png`,photoFallback:supplement?.photo.path?`https://cdn.nba.com/headshots/nba/latest/1040x760/${id}.png`:undefined,supplement,
+  photo:supplement?.photo.path||`https://cdn.nba.com/headshots/nba/latest/1040x760/${id}.png`,photoFallback:supplement?.photo.path?`https://cdn.nba.com/headshots/nba/latest/1040x760/${id}.png`:undefined,supplement,history:nbaPlayerHistory(id,str(i.DISPLAY_FIRST_LAST)),
   stats:{season:validStats?str(s.TimeFrame):'',points:validStats?num(s.PTS):null,rebounds:validStats?num(s.REB):null,assists:validStats?num(s.AST):null},
   games:logs.filter((g:any)=>g.GAME_STATUS===3).map((g:any)=>({id:str(g.Game_ID),season:str(g.SEASON_ID),date:str(g.GAME_DATE),matchup:str(g.MATCHUP),result:str(g.WL),minutes:num(g.MIN),points:num(g.PTS),rebounds:num(g.REB),assists:num(g.AST),steals:num(g.STL),blocks:num(g.BLK),turnovers:num(g.TOV),fieldGoals:num(g.FG_PCT),threes:num(g.FG3_PCT),freeThrows:num(g.FT_PCT),plusMinus:num(g.PLUS_MINUS)})),
   awards:Array.isArray(p.awards)?p.awards.map((a:any)=>({name:str(a.name),count:num(a.count)})):[],
@@ -177,7 +178,7 @@ export function enrichNbaRoster(roster:ReturnType<typeof person>[],teamId:number
   const season=Number(String(p.season||'').slice(0,4));
   const seasonStats=row?.STATS_TIMEFRAME==='Season'&&Number(row.TO_YEAR)===season&&Number.isInteger(season)&&season>=1946;
   const averages=seasonStats&&[row.PTS,row.REB,row.AST].some(v=>typeof v==='number'&&Number.isFinite(v))?{season:season+1,points:num(row.PTS),rebounds:num(row.REB),assists:num(row.AST)}:undefined;
-  return {...p,photo:supplement?.photo.path||`https://cdn.nba.com/headshots/nba/latest/1040x760/${p.id}.png`,photoFallback:supplement?.photo.path?`https://cdn.nba.com/headshots/nba/latest/1040x760/${p.id}.png`:undefined,supplementalStats:supplement?.collegeStats??undefined,
+  return {...p,photo:supplement?.photo.path||`https://cdn.nba.com/headshots/nba/latest/1040x760/${p.id}.png`,photoFallback:supplement?.photo.path?`https://cdn.nba.com/headshots/nba/latest/1040x760/${p.id}.png`:undefined,supplementalStats:nbaHistoricalStats(p.id,p.name)??supplement?.collegeStats??undefined,
    averages,
    height:clean(p.height)||clean(row?.HEIGHT)||supplement?.bio.height||'',weight:clean(p.weight)||clean(row?.WEIGHT)||supplement?.bio.weight||'',school:clean(p.school)||clean(row?.COLLEGE)||supplement?.bio.school||'',
    country:clean(row?.COUNTRY)||supplement?.bio.country||'',draftYear:row?.DRAFT_YEAR?String(row.DRAFT_YEAR):'',

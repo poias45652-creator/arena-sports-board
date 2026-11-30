@@ -24,12 +24,21 @@ export default function NbaPlayerProfile({id}:{id:number}){
 
 export function PlayerSummary({data}:{data:OfficialPlayer}){
  const college=data.supplement?.collegeStats;
- const useCollege=!!college&&[data.stats.points,data.stats.rebounds,data.stats.assists].every(v=>v===null);
- const stats=useCollege?college!:data.stats;
+ const history=data.history?.seasons||[];
+ const prior=history[0];
+ const nbaUnavailable=[data.stats.points,data.stats.rebounds,data.stats.assists].every(v=>v===null);
+ const usePrior=!!prior&&nbaUnavailable;
+ const useCollege=!usePrior&&!!college&&nbaUnavailable;
+ const stats=usePrior?prior:useCollege?college!:data.stats;
  return <>
   <header className="nba-player-heading"><img key={data.photo||data.id} src={data.photo||playerPhoto(data.id)} srcSet={data.photo?.endsWith('-cutout.png')?`/_next/image?url=${encodeURIComponent(data.photo)}&w=256&q=75 1x, /_next/image?url=${encodeURIComponent(data.photo)}&w=640&q=75 2x`:undefined} alt={data.name} onError={e=>{const img=e.currentTarget;if(data.photoFallback&&img.dataset.fallback!=='1'){img.dataset.fallback='1';img.removeAttribute('srcset');img.src=data.photoFallback;}else img.style.visibility='hidden';}}/><div><span className="nba-eyebrow">NBA 球員數據</span><h1>{data.name}</h1><p>{data.team&&<a href={nbaTeamHref(data.team.id)}>{data.team.name}</a>} · #{data.number||'—'} · {positionZh(data.position)}</p></div></header>
-  <p className="nba-profile-caption">{useCollege?`${college!.league} · ${college!.season} · ${college!.school}`:`NBA · ${data.stats.season||'最新球季'}`} · 場均數據</p>
+  <p className="nba-profile-caption">{usePrior?`${prior.league} · ${prior.season} · ${prior.phase} · ${prior.team}`:useCollege?`${college!.league} · ${college!.season} · ${college!.school}`:`NBA · ${data.stats.season||'最新球季'}`} · 場均數據</p>
   <div className="nba-profile-stats"><div><span>得分</span><strong>{value(stats.points)}</strong></div><div><span>籃板</span><strong>{value(stats.rebounds)}</strong></div><div><span>助攻</span><strong>{value(stats.assists)}</strong></div><div><span>NBA 年資</span><strong>{value(data.experience)} <small>年</small></strong></div></div>
+  {usePrior&&<p className="nba-profile-caption">NBA 場均數據尚未公布，先顯示已核對的其他賽事成績，共 {prior.games} 場。</p>}
   {useCollege&&<p className="nba-profile-caption">NBA 場均數據尚未公布，先顯示大學球季成績。 <a href={college!.sourceUrl} target="_blank" rel="noreferrer">查看資料來源 ↗</a></p>}
+  {!!history.length&&<section className="nba-profile-panel" aria-label="已核對賽事成績"><div className="nba-panel-title"><h2>已核對賽事成績</h2><span>各聯盟與賽季分開統計</span></div>
+   <div className="nba-table-scroll"><table className="nba-data-table"><thead><tr>{['賽季','聯盟／賽事','球隊','場次','場均分鐘','得分','籃板','助攻','核對日期'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{history.map(row=><tr key={`${row.league}-${row.season}-${row.phase}-${row.team}`}><th>{row.season}</th><td>{row.league} · {row.phase}</td><td>{row.team}</td>{[row.games,row.minutes,row.points,row.rebounds,row.assists].map((v,i)=><td key={i}>{value(v)}</td>)}<td>{new Date(row.verifiedAt).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'})}</td></tr>)}</tbody></table></div>
+   <p className="nba-profile-caption">歷史與其他聯盟成績供參考，不代表本季 NBA 表現。</p>
+  </section>}
  </>;
 }
