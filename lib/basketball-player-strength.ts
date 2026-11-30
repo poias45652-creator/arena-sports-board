@@ -2,10 +2,17 @@ import type {NbaGame} from './nba';
 import type {EfficiencyAnalysis,RecentBasketballResult} from './basketball-efficiency';
 import {nbaEfficiencyWeightShift} from './nba-model-weights';
 export type PlayerAvailability='out'|'doubtful'|'questionable'|'probable'|'expected'|'unknown';
-export type PlayerEvidence={id:number;name:string;status:PlayerAvailability;publishedAt?:string;sourceUrl:string;minutesCap?:number;minutesConfirmed?:boolean};
+export type PlayerEvidence={id:number;name:string;status:PlayerAvailability;publishedAt?:string;sourceUrl:string;minutesCap?:number;minutesConfirmed?:boolean;availabilityCheckedAt?:string;availabilitySource?:'current-injury-list';expectedReturnDate?:string};
+export type PlayerInjuryImpact={id:number;name:string;side:'home'|'away';status:PlayerAvailability;role:'主力'|'主要輪替'|'輪替';baselineMinutes:number;projectedMinutes:number;missingMinutes:number;productionRate:number|null;replacementRate:number|null;marginChange:number|null;winProbabilityChange:number|null;verified:boolean;publishedAt?:string;checkedAt?:string;sourceUrl:string};
+export function availabilityEvidenceFresh(p:PlayerEvidence,now:number){
+ const published=Date.parse(p.publishedAt||'');
+ if(!p.sourceUrl||!Number.isFinite(published)||published>now)return false;
+ const checked=Date.parse(p.availabilityCheckedAt||'');
+ return p.availabilitySource==='current-injury-list'?Number.isFinite(checked)&&checked<=now&&now-checked<=30*60000:now-published<=72*3600000;
+}
 export type PlayerRating={games:number;rate:number;minutes:number;lastPlayed:number;sampleMinutes:number;points:number;rebounds:number;assists:number;steals:number;blocks:number;turnovers:number;name:string;sourceId:string};
 export type RotationPlayer=PlayerEvidence&{minutes:number;minutesLow:number;minutesHigh:number;rating:PlayerRating|null};
-export type NbaPlayerContext={status:'applied'|'unavailable';recentOpponentGames?:{home:number;away:number};availabilityComparison?:{beforeHome:number;reports:number;unknown:number};marginSigma?:number;reason?:string;calibrated:boolean;preseason:boolean;minutesConfirmed:boolean;recommendationEligible:boolean;sourceFetchedAt:string;statsCapturedAt:string;home:RotationPlayer[];away:RotationPlayer[];homeOpponentNet?:number;awayOpponentNet?:number;marginRange?:[number,number];probabilityRange?:[number,number];features?:number[];coefficients?:number[];sources:string[]};
+export type NbaPlayerContext={status:'applied'|'unavailable';injuryImpacts?:PlayerInjuryImpact[];injuryFeed?:{status:'verified'|'unavailable';checkedAt?:string;reason?:string};recentOpponentGames?:{home:number;away:number};availabilityComparison?:{beforeHome:number;reports:number;unknown:number};marginSigma?:number;reason?:string;calibrated:boolean;preseason:boolean;minutesConfirmed:boolean;recommendationEligible:boolean;sourceFetchedAt:string;statsCapturedAt:string;home:RotationPlayer[];away:RotationPlayer[];homeOpponentNet?:number;awayOpponentNet?:number;marginRange?:[number,number];probabilityRange?:[number,number];features?:number[];coefficients?:number[];sources:string[]};
 export type TeamStats={net:number;sos:number;strength:number;rest:number;games:number;lastPlayed:number;pointsFor:number;pointsAgainst:number};
 export function availabilityFromNews(id:number,name:string,sourceUrl:string,news:any[],now:number,opponentWords:string[]=[]):PlayerEvidence{
  const rows=news.filter(n=>Number(n.nbaId??n.wnbaId??n.Player?.NBAId)===id&&Number.isFinite(Number(n.date??n.DateTime))&&Number(n.date??n.DateTime)<=now&&now-Number(n.date??n.DateTime)<=72*3600000).sort((a,b)=>Number(b.date??b.DateTime)-Number(a.date??a.DateTime));
@@ -92,16 +99,37 @@ function applyPlayerStrength(game:NbaGame,base:EfficiencyAnalysis,homeEvidence:P
  // On the same rotation, remove only the reported status discount. Preserve
  // documented minutes limits (which can also reflect coaching decisions).
  const reports=[...homeEvidence,...awayEvidence].filter(p=>['out','doubtful','questionable','probable'].includes(p.status));
- const supported=reports.length>0&&reports.every(p=>!!p.sourceUrl&&Date.parse(p.publishedAt??'')<=now&&now-Date.parse(p.publishedAt??'')<=72*3600000);
+ const supported=reports.length>0&&reports.every(p=>availabilityEvidenceFresh(p,now));
  const unweighted=(players:PlayerEvidence[])=>strengthScenario(players.map(p=>({...p,status:'expected'})),'central');
  const availabilityComparison=supported?{beforeHome:normalCdf(project(features(unweighted(homeEvidence),unweighted(awayEvidence)))/model.sigma),
    reports:reports.length,unknown:[...homeEvidence,...awayEvidence].filter(p=>p.status==='unknown').length}:undefined;
+ // Restore one player while preserving every other absence and both teams'
+ // form. This is the existing calculation's replacement-adjusted effect, not
+ // another penalty added on top of it. Individual counterfactuals do not sum.
+ const injuryImpacts:PlayerInjuryImpact[]=[];
+ for(const side of ['home','away'] as const){
+  const evidence=side==='home'?homeEvidence:awayEvidence,actual=side==='home'?home:away;
+  for(const p of evidence.filter(p=>['out','doubtful','questionable','probable'].includes(p.status)||p.minutesCap!==undefined)){
+   const restored=allocateMinutes(evidence.map(q=>q.id===p.id?{...q,status:'expected',minutesCap:undefined}:q),context.preseason,'central');
+   const baselineMinutes=restored.find(q=>q.id===p.id)!.minutes,projectedMinutes=actual.find(q=>q.id===p.id)!.minutes;
+   const missingMinutes=Math.max(0,baselineMinutes-projectedMinutes),rating=playerRatings[String(p.id)];
+   const replacements=actual.filter(q=>q.id!==p.id).map(q=>({p:q,minutes:Math.max(0,q.minutes-restored.find(r=>r.id===q.id)!.minutes)}));
+   const replacementMinutes=replacements.reduce((sum,r)=>sum+r.minutes,0);
+   const qualified=!!rating&&rating.games>=8&&replacements.every(r=>r.minutes<.01||!!r.p.rating&&r.p.rating.games>=8);
+   const replacementRate=qualified&&replacementMinutes>.001?replacements.reduce((sum,r)=>sum+r.minutes*(r.p.rating?.rate??.30),0)/replacementMinutes:null;
+   const restoredValue=restored.reduce((sum,q)=>sum+q.minutes*(playerRatings[String(q.id)]?.rate??.30),0);
+   const restoredMargin=project(features(side==='home'?restoredValue:value(home),side==='away'?restoredValue:value(away)));
+   const direction=side==='home'?1:-1;
+   injuryImpacts.push({id:p.id,name:p.name,side,status:p.status,role:(rating?.minutes??0)>=24?'主力':(rating?.minutes??0)>=12?'主要輪替':'輪替',baselineMinutes,projectedMinutes,missingMinutes,productionRate:rating?.rate??null,replacementRate,marginChange:qualified?direction*(margin-restoredMargin):null,winProbabilityChange:qualified?direction*(homeProbability-normalCdf(restoredMargin/model.sigma)):null,verified:availabilityEvidenceFresh(p,now),publishedAt:p.publishedAt,checkedAt:p.availabilityCheckedAt,sourceUrl:p.sourceUrl});
+  }
+ }
  const round=(x:number)=>Math.round(x*10)/10,total=base.expected.total,homeScore=round((total+margin)/2),awayScore=round((total-margin)/2);
  const minutesConfirmed=[...home,...away].filter(p=>p.minutes>0).every(p=>p.minutesConfirmed);
  const uncertain=[...home,...away].some(p=>['unknown','questionable','doubtful'].includes(p.status)&&p.minutesHigh>12);
- return {...base,model:league==='NBA'?'nba-player-opponent-v3':'wnba-player-opponent-v3',capturedAt:new Date(now).toISOString(),simulation:undefined,expected:{home:homeScore,away:awayScore,total:round(homeScore+awayScore),margin:round(homeScore-awayScore)},probabilities:{home:homeProbability,away:1-homeProbability},playerContext:{...context,status:'applied',availabilityComparison,marginSigma:model.sigma,calibrated:!(hr&&ar)&&!base.customWeights&&!context.preseason&&model.regularSeasonValidated,home,away,minutesConfirmed,recommendationEligible:!context.preseason&&!uncertain,homeOpponentNet:hr&&ar?hr.sos:h.sos,awayOpponentNet:hr&&ar?ar.sos:a.sos,...(hr&&ar?{recentOpponentGames:{home:hr.count,away:ar.count}}:{}),marginRange:[Math.min(...margins),Math.max(...margins)],probabilityRange:[Math.min(...probabilities),Math.max(...probabilities)],features:x,coefficients:model.coefficients}};
+ return {...base,model:league==='NBA'?'nba-player-opponent-v3':'wnba-player-opponent-v3',capturedAt:new Date(now).toISOString(),simulation:undefined,expected:{home:homeScore,away:awayScore,total:round(homeScore+awayScore),margin:round(homeScore-awayScore)},probabilities:{home:homeProbability,away:1-homeProbability},playerContext:{...context,status:'applied',availabilityComparison,injuryImpacts,marginSigma:model.sigma,calibrated:!injuryImpacts.length&&!(hr&&ar)&&!base.customWeights&&!context.preseason&&model.regularSeasonValidated,home,away,minutesConfirmed,recommendationEligible:!context.preseason&&!uncertain,homeOpponentNet:hr&&ar?hr.sos:h.sos,awayOpponentNet:hr&&ar?ar.sos:a.sos,...(hr&&ar?{recentOpponentGames:{home:hr.count,away:ar.count}}:{}),marginRange:[Math.min(...margins),Math.max(...margins)],probabilityRange:[Math.min(...probabilities),Math.max(...probabilities)],features:x,coefficients:model.coefficients}};
 }
 
 
  return {allocateMinutes,rotation,applyPlayerStrength,playerRatings};
 }
+

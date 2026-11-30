@@ -1,25 +1,36 @@
 import {BasketballSourceUnavailable} from './wnba-fetch';
 import {officialAnalysisTeam,officialAnalysisPlayer} from './nba-official';
-import {applyPlayerStrength,availabilityFromNews,type PlayerEvidence,type NbaPlayerContext} from './nba-player-strength';
+import {applyPlayerStrength,availabilityFromNews,playerRatings,type PlayerEvidence,type NbaPlayerContext} from './nba-player-strength';
+import {currentNbaInjuryFeed,nbaInjuriesForTeam,mergeNbaAvailability,NBA_INJURY_URL} from './nba-injury-source';
 import type {NbaGame} from './nba';
 import type {EfficiencyAnalysis} from './basketball-efficiency';
 export async function enrichNbaPlayerStrength(game:NbaGame,base:EfficiencyAnalysis){
  if(base.status!=='ready')return base;
  const now=Date.now();
  try{
-  const profiles=await Promise.all([officialAnalysisTeam(game.home.id),officialAnalysisTeam(game.away.id)]);
+  const [profiles,injuryFeed]=await Promise.all([Promise.all([officialAnalysisTeam(game.home.id),officialAnalysisTeam(game.away.id)]),currentNbaInjuryFeed(game.season).catch(()=>null)]);
+  let feedVerified=!!injuryFeed;
   const deadline=Date.now()+20000;
   const evidence=await Promise.all(profiles.map(async(t,side)=>{
    if(Number(t.rosterSeason)!==game.season-1)throw Error('NBA 現役名單球季不符');
    const opponent=profiles[1-side];const words=[...opponent.englishNames,opponent.sourceUrl.split('/').at(-1)!];
+   let current=new Map<number,PlayerEvidence>();
+   if(injuryFeed)try{current=nbaInjuriesForTeam(injuryFeed,t.team.id,game.season,game.start,t.roster,playerRatings,Date.now());}catch{feedVerified=false;}
    return Promise.all(t.roster.map(async p=>{
-    const player=await officialAnalysisPlayer(p.id,deadline).catch(error=>{if(error instanceof BasketballSourceUnavailable)return null;throw error;});
-    if(!player)return availabilityFromNews(p.id,p.name,t.sourceUrl,t.news,now,words);
+    // A bad optional profile supplies no news or statistics. The independently
+    // verified current roster and ID-matched injury list remain usable.
+    const player=await officialAnalysisPlayer(p.id,deadline).catch(error=>{if(error instanceof BasketballSourceUnavailable||error instanceof Error&&error.message==='NBA 球員資料不符')return null;throw error;});
+    if(!player)return mergeNbaAvailability(availabilityFromNews(p.id,p.name,t.sourceUrl,t.news,now,words),current.get(p.id));
     if(player.team?.id!==t.team.id)throw Error('NBA 球員轉隊資料尚未同步');
-    return availabilityFromNews(p.id,p.name,player.sourceUrl,[...player.news,...t.news],now,words);
+    return mergeNbaAvailability(availabilityFromNews(p.id,p.name,player.sourceUrl,[...player.news,...t.news],now,words),current.get(p.id));
    }));
   }));
   const enriched=applyPlayerStrength(game,base,evidence[0],evidence[1],Date.now());
+  if(enriched.playerContext){
+   enriched.playerContext.injuryFeed={status:feedVerified?'verified':'unavailable',checkedAt:feedVerified?injuryFeed!.checkedAt:undefined,reason:feedVerified?undefined:'current_injury_list_unverified'};
+   if(feedVerified)enriched.playerContext.sources.push(NBA_INJURY_URL);
+   else enriched.playerContext.recommendationEligible=false;
+  }
   if(enriched.status==='waiting'&&['player_snapshot_missing_or_stale','outside_availability_window'].includes(enriched.playerContext?.reason||''))return {...base,playerContext:enriched.playerContext};
   return enriched;
  }catch(error){
@@ -30,3 +41,4 @@ export async function enrichNbaPlayerStrength(game:NbaGame,base:EfficiencyAnalys
   return {...base,playerContext};
  }
 }
+

@@ -2,6 +2,8 @@ name: NBA player refresh validation
 on:
   pull_request:
     paths:
+      - 'tests/nba-injury-impact.test.mjs'
+      - 'tests/fixtures/player-strength/nba-injuries-20261130.json'
       - 'scripts/nba-player-strength.py'
       - 'scripts/nba-player-identities.py'
       - 'scripts/nba-player-history.py'
@@ -26,6 +28,8 @@ on:
   push:
     branches: ['main', 'fix/yj-nba-player-refresh-20261005']
     paths:
+      - 'tests/nba-injury-impact.test.mjs'
+      - 'tests/fixtures/player-strength/nba-injuries-20261130.json'
       - 'scripts/nba-player-strength.py'
       - 'scripts/nba-player-identities.py'
       - 'scripts/nba-player-history.py'

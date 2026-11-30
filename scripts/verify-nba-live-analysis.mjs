@@ -17,10 +17,10 @@ try{
   try{
    const report=await source.nbaGameAnalysis(day,game.id,DEFAULT_WEIGHTS);
    const analysis=readyNbaAnalysis(game,report,Date.now(),false,weightKey(DEFAULT_WEIGHTS));
-   row={id:game.id,home:game.home.name,away:game.away.name,ready:!!analysis,status:report?.analysis?.status,reason:report?.analysis?.playerContext?.reason,context:report?.analysis?.playerContext?.status,homeGames:report?.analysis?.homeForm?.games,awayGames:report?.analysis?.awayForm?.games,sourceFetchedAt:report?.sourceFetchedAt,elapsedMs:Date.now()-started};
+   row={id:game.id,home:game.home.name,away:game.away.name,ready:!!analysis,status:report?.analysis?.status,reason:report?.analysis?.playerContext?.reason,context:report?.analysis?.playerContext?.status,injuryFeed:report?.analysis?.playerContext?.injuryFeed,injuryImpacts:report?.analysis?.playerContext?.injuryImpacts,homeGames:report?.analysis?.homeForm?.games,awayGames:report?.analysis?.awayForm?.games,sourceFetchedAt:report?.sourceFetchedAt,elapsedMs:Date.now()-started};
   }catch(error){row={id:game.id,home:game.home.name,away:game.away.name,ready:false,error:String(error?.message||error).slice(0,300),elapsedMs:Date.now()-started};}
   // A ready team-only fallback does not validate the player identity pipeline.
-  if(!row.ready||row.context!=='applied')failed=true;
+  if(!row.ready||row.context!=='applied'||row.injuryFeed?.status!=='verified')failed=true;
   result.games.push(row);console.log(JSON.stringify(row));
  }
  if(!games.length){result.error='No eligible fixtures to verify';failed=true;}
