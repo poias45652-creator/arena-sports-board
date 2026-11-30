@@ -70,6 +70,11 @@ still refresh using previously verified identities. Roster membership in this
 file is audit evidence only; runtime membership and injury checks still use
 current NBA.com sources and existing freshness/coverage gates.
 
+Identity downloads use the same standard Node fetch transport as the live
+application. The Python urllib client received HTTP 403 on hosted runners;
+the live Node checks successfully retrieved the same public NBA.com pages.
+HTTP failures still abort identity refresh, without replacing the registry.
+
 `identityCoverage` distinguishes current roster players without any qualifying
 boxscore history, players with fewer than eight observed games, and unresolved
 identity evidence. `unmatchedNames` also contains historical players and must

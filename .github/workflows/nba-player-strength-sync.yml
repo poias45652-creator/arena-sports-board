@@ -25,6 +25,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Validate identity reuse and integrity protections
         run: python scripts/test_nba_identity_refresh.py
       - name: Verify current identities against NBA and ESPN rosters

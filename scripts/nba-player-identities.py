@@ -8,7 +8,7 @@ import argparse
 import importlib.util
 import json
 import re
-import urllib.request
+import subprocess
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -42,11 +42,26 @@ ALIASES = {'GS': 'GSW', 'NO': 'NOP', 'NY': 'NYK', 'SA': 'SAS', 'UTAH': 'UTA', 'W
 
 
 def source(url):
-    with urllib.request.urlopen(url, timeout=30) as response:
-        body = response.read(6000001)
-    if len(body) > 6000000:
-        raise ValueError('Identity source too large')
-    return body
+    # Use the application's standard Node fetch transport. NBA.com rejects the
+    # Python urllib client on hosted runners even when the same public pages
+    # are available to the production Node client. No retry of denied requests,
+    # alternate identity endpoint, or relaxed source validation is involved.
+    script = """
+const response = await fetch(process.argv[1], {signal: AbortSignal.timeout(30000)});
+if (!response.ok) { await response.body?.cancel(); throw Error('Identity source HTTP '+response.status); }
+const chunks = []; let size = 0;
+for await (const chunk of response.body) {
+  size += chunk.length;
+  if (size > 6000000) throw Error('Identity source too large');
+  chunks.push(chunk);
+}
+process.stdout.write(Buffer.concat(chunks));
+"""
+    result = subprocess.run(['node', '--input-type=module', '-e', script, url],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=35)
+    if result.returncode:
+        raise ValueError('NBA identity transport failed: ' + result.stderr.decode(errors='replace')[-1500:])
+    return result.stdout
 
 
 def page(body):
