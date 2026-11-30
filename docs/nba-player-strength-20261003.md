@@ -81,3 +81,31 @@ identity evidence. `unmatchedNames` also contains historical players and must
 not be presented as the count of missing active players. Adding verified
 identities changes data coverage, not the model's historical validation score.
 
+## 2026-12-01 remaining identity and history review
+
+Three roster birthdates disagree between NBA.com and ESPN. For Cameron Carr,
+Johnny Furphy and Zach Edey, `data/nba-identity-reviews.json` records three
+distinct completed games per player, checked against NBA.com profile game logs
+and the direct ESPN summary API. Player IDs, names, season, date, opponent,
+home/away status and 16 individual boxscore fields agree. These explicit
+reviews can establish the identifier pair while preserving both birthdays in
+`birthDateDiscrepancy`; they do not choose or overwrite a birthday. Current
+roster names, teams, IDs and both discrepant dates must still match the review.
+Missing, incomplete, duplicate, future or contradictory evidence is rejected.
+
+The remaining 18 players were also checked against current NBA.com profiles
+and both ESPN archive seasons. Nine have only preseason games in the displayed
+profile history, eight have no profile game logs, and Ben Simmons' displayed
+formal appearances fall outside the 400-day production window. None has a
+qualifying appearance in the verified archives. The official current-season
+appearance flag can include preseason; it is not proof of a formal-game sample.
+These observations are dated evidence in `docs/nba-remaining-gaps-20261201.json`,
+not fabricated zero statistics or a reason to relax the coverage gates.
+
+The same review observed Oscar Tshiebwe's NBA player URL redirecting to a
+G League page (`page.props.site === 'gleague'`). The NBA analysis adapter now
+treats that exact response as unavailable optional player evidence, allowing
+the already verified NBA roster, NBA history and NBA team news to remain in
+use. It never imports G League statistics or assumes the player is available.
+Other malformed or conflicting NBA identities still fail their original checks.
+

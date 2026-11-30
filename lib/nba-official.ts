@@ -158,7 +158,12 @@ export async function officialAnalysisPlayer(id:number,deadline=Infinity){
  const index=await page('players',deadline),players=index?.props?.pageProps?.players;
  if(!Array.isArray(players))throw Error('NBA 球員索引錯誤');
  const p=players.find((p:any)=>Number(p.PERSON_ID)===id);if(!p||!/^[-a-z0-9]+$/.test(p.PLAYER_SLUG))throw Error('NBA 球員索引缺少現役球員');
- const raw=await page(`player/${id}/${p.PLAYER_SLUG}`,deadline),profile=parseOfficialPlayer(raw,id);
+ const raw=await page(`player/${id}/${p.PLAYER_SLUG}`,deadline);
+ // Some two-way players' public URLs redirect to a G League page. Treat that
+ // as unavailable NBA player evidence, not an NBA identity or statistical row.
+ // The caller retains the verified NBA roster/team news and unknown statuses.
+ if(raw?.props?.pageProps?.page?.props?.site==='gleague')throw new BasketballSourceUnavailable('NBA 球員頁面轉至發展聯盟',false);
+ const profile=parseOfficialPlayer(raw,id);
  return {...profile,news:raw.props.pageProps.player.latestNews||[],fetchedAt:new Date().toISOString()};
 }
 
@@ -179,3 +184,4 @@ export function enrichNbaRoster(roster:ReturnType<typeof person>[],teamId:number
    position:clean(p.position)||clean(row?.POSITION)||supplement?.bio.position||'',number:p.number||clean(row?.JERSEY_NUMBER)};
  });
 }
+

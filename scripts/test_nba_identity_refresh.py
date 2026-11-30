@@ -1,6 +1,7 @@
 """Offline regressions for refreshing NBA statistics with verified identity pairs."""
 import copy
 import importlib.util
+import json
 import unittest
 from collections import defaultdict
 from pathlib import Path
@@ -203,6 +204,102 @@ class IdentityRefreshTests(unittest.TestCase):
             elif change == 'sources': saved['players']['10100']['sources'] = []
             else: saved['players']['10100'].pop('birthDate')
             with self.subTest(change=change), self.assertRaises(ValueError): core.verified_identity_index(previous(), {}, NOW, saved)
+
+
+class ReviewedIdentityTests(unittest.TestCase):
+    def setUp(self):
+        self.reviews = json.loads((ROOT/'data/nba-identity-reviews.json').read_text())
+        self.carr = self.reviews['players']['1643418']
+        self.checked = self.carr['verifiedAt']
+        self.now = core.timestamp(self.checked)
+
+    def check(self, review):
+        return core.validate_identity_review(review, '1643418', '5113969', 'Cameron Carr', self.now)
+
+    def observations(self):
+        rows = roster_observations()
+        team = next(r for r in rows if r['teamId']=='13')
+        team['nba']['roster'][0].update(PLAYER_ID=1643418, PLAYER='Cameron Carr', BIRTH_DATE='NOV 24, 2004')
+        team['espn']['athletes'][0].update(id='5113969', uid='s:40~l:46~a:5113969', fullName='Cameron Carr', dateOfBirth='2004-11-21T08:00Z')
+        return rows
+
+    def test_actual_three_player_reviews_cover_nine_matching_completed_games(self):
+        self.assertEqual(len(self.reviews['players']), 3)
+        for nba_id, review in self.reviews['players'].items():
+            core.validate_identity_review(review, nba_id, review['sourceId'], review['name'], self.now)
+            self.assertEqual(len(review['games']), 3)
+            self.assertNotEqual(review['nbaBirthDate'], review['espnBirthDate'])
+
+    def test_incomplete_duplicate_or_mismatched_game_evidence_is_rejected(self):
+        for change in ('two_games','duplicate_nba','duplicate_espn','same_date','other_player','other_name','other_team','venue','unfinished','preseason','wrong_season','future','other_url','missing_stat','different_stat','zero_minutes'):
+            r = copy.deepcopy(self.carr);g = r['games'][0]
+            if change=='two_games': r['games'].pop()
+            elif change=='duplicate_nba': r['games'][1]['nba']['gameId']=g['nba']['gameId']
+            elif change=='duplicate_espn': r['games'][1]['espn']['gameId']=g['espn']['gameId']
+            elif change=='same_date':
+                for side in ('nba','espn'): r['games'][1][side]['date']=g['nba']['date']
+            elif change=='other_player': g['espn']['playerId']='999999'
+            elif change=='other_name': g['espn']['name']='Another Player'
+            elif change=='other_team': g['espn']['team']='BOS'
+            elif change=='venue': g['espn']['home']=not g['nba']['home']
+            elif change=='unfinished': g['espn']['completed']=False
+            elif change=='preseason':
+                for side in ('nba','espn'): g[side]['phase']='preseason'
+            elif change=='wrong_season':
+                for side in ('nba','espn'): g[side]['season']=2025
+            elif change=='future':
+                for side in ('nba','espn'): g[side]['date']='2099-01-01'
+            elif change=='other_url': g['espnUrl']='https://example.com/boxscore'
+            elif change=='missing_stat': g['espn']['stats'].pop('AST')
+            elif change=='different_stat': g['espn']['stats']['PF']+=1
+            else:
+                for side in ('nba','espn'): g[side]['stats']['MIN']=0
+            with self.subTest(change=change), self.assertRaises(ValueError): self.check(r)
+
+    def test_review_cannot_be_reused_for_another_identity_or_future_verification(self):
+        for field,value in [('nbaId','99999'),('sourceId','99999'),('name','Other Player'),('verifiedAt','2099-01-01T00:00:00+00:00')]:
+            r={**self.carr,field:value}
+            with self.subTest(field=field), self.assertRaises(ValueError): self.check(r)
+
+    def test_review_resolves_identity_without_selecting_or_overwriting_a_birthdate(self):
+        result=identities.build_registry(previous(),None,self.observations(),self.checked,2027,self.reviews)
+        row=result['players']['1643418']
+        self.assertEqual(row['method'],'name_team_reviewed_game_logs')
+        self.assertNotIn('birthDate',row)
+        self.assertEqual(row['birthDateDiscrepancy'],{'nba':'2004-11-24','espn':'2004-11-21'})
+        self.assertEqual(result['unresolved'],[])
+        self.assertEqual(result['reviewedBirthdateDiscrepancies'][0]['verifiedGames'],3)
+
+    def test_review_does_not_override_new_roster_disagreements(self):
+        for change in ('birthdate','source_id','name','team'):
+            rows=self.observations();team=next(r for r in rows if r['teamId']=='13');a=team['espn']['athletes'][0]
+            if change=='birthdate':a['dateOfBirth']='2004-11-20T08:00Z'
+            elif change=='source_id':a.update(id='999999',uid='s:40~l:46~a:999999')
+            elif change=='name':a['fullName']='Other Player'
+            else:team['espn']['athletes'][0],rows[0]['espn']['athletes'][0]=rows[0]['espn']['athletes'][0],a
+            result=identities.build_registry(previous(),None,rows,self.checked,2027,self.reviews)
+            self.assertNotIn('1643418',result['players'])
+            self.assertTrue(any(r['nbaId']=='1643418' for r in result['unresolved']))
+
+    def test_review_never_supplies_production_stats_or_relaxes_history_requirements(self):
+        result=identities.build_registry(previous(),None,self.observations(),self.checked,2027,self.reviews)
+        names={'5113969':'Cameron Carr'}
+        index,_=core.verified_identity_index(previous(),names,self.now,result)
+        empty=core.snapshot(defaultdict(list),{},names,index,self.now)
+        self.assertEqual(empty['players'],{})
+        observed={**observed_row(),'at':self.now-86400}
+        fresh=core.snapshot(defaultdict(list),{'5113969':[observed]},names,index,self.now)
+        self.assertEqual(fresh['players']['1643418']['games'],1)
+        self.assertEqual(fresh['players']['1643418']['points'],21)
+
+    def test_registry_cannot_remove_discrepancy_or_use_tampered_review(self):
+        for change in ('birthday','missing_discrepancy','tampered_review'):
+            result=identities.build_registry(previous(),None,self.observations(),self.checked,2027,self.reviews)
+            row=result['players']['1643418']
+            if change=='birthday':row['birthDate']='2004-11-24'
+            elif change=='missing_discrepancy':row.pop('birthDateDiscrepancy')
+            else:row['identityReview']['games'][0]['espn']['stats']['PF']+=1
+            with self.subTest(change=change),self.assertRaises(ValueError):core.verified_identity_index(previous(),{},self.now,result)
 
 
 if __name__ == '__main__':

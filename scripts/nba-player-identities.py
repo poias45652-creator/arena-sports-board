@@ -99,7 +99,7 @@ def validate_team(espn, nba, team_id, season):
     return e, n
 
 
-def build_registry(snapshot, previous, observations, captured_at, season):
+def build_registry(snapshot, previous, observations, captured_at, season, reviews=None):
     now = core.timestamp(captured_at)
     core.verified_identity_index(snapshot, {}, now, previous)
     if {r['teamId'] for r in observations} != set(TEAMS) or len(observations) != 30:
@@ -111,7 +111,15 @@ def build_registry(snapshot, previous, observations, captured_at, season):
                        'sources': ['https://github.com/poias45652-creator/arena-sports-board/blob/main/data/nba-player-strength.json']}
                for nba_id, row in snapshot['players'].items()}
     records.update((previous or {}).get('players', {}))
+    reviewed={}
+    if reviews is not None:
+        if reviews.get('schema')!=1 or reviews.get('league')!='NBA' or not isinstance(reviews.get('players'),dict):
+            raise ValueError('Invalid NBA identity review file')
+        for nba_id,review in reviews['players'].items():
+            if not isinstance(review,dict):raise ValueError('Invalid NBA identity review')
+            reviewed[nba_id]=core.validate_identity_review(review,nba_id,review.get('sourceId'),review.get('name',''),now)
     roster, unresolved, verified = [], [], []
+    discrepancies=[]
     espn_names, nba_names = defaultdict(list), defaultdict(list)
     espn_ids, nba_ids = set(), set()
     for item in observations:
@@ -132,12 +140,20 @@ def build_registry(snapshot, previous, observations, captured_at, season):
         for row, item in rows:
             matches = espn_names[key]
             reason = None
+            review = None
             if len(rows) != 1 or len(matches) != 1:
                 reason = 'name_missing_or_ambiguous'
             elif matches[0][1]['teamId'] != item['teamId']:
                 reason = 'team_conflict'
             elif not date_key(row.get('BIRTH_DATE'), True) or date_key(row.get('BIRTH_DATE'), True) != date_key(matches[0][0].get('dateOfBirth')):
                 reason = 'birthdate_missing_or_conflicting'
+                candidate=reviewed.get(str(row['PLAYER_ID']))
+                if (candidate and candidate['sourceId']==str(matches[0][0]['id'])
+                    and core.name_key(candidate['name'])==key
+                    and candidate['nbaBirthDate']==date_key(row.get('BIRTH_DATE'),True)
+                    and candidate['espnBirthDate']==date_key(matches[0][0].get('dateOfBirth'))):
+                    review=candidate
+                    reason=None
             if reason:
                 unresolved.append({'nbaId': str(row['PLAYER_ID']), 'name': row['PLAYER'], 'reason': reason})
                 continue
@@ -149,12 +165,21 @@ def build_registry(snapshot, previous, observations, captured_at, season):
                                'sourceId': espn_id, 'birthDate': date_key(row['BIRTH_DATE'], True),
                                'verifiedAt': captured_at, 'method': 'name_birthdate_team',
                                'sources': [item['nbaUrl'], item['espnUrl']]}
+            if review is not None:
+                record=records[nba_id]
+                record.pop('birthDate')
+                record.update(method='name_team_reviewed_game_logs',identityReview=review,
+                              birthDateDiscrepancy={'nba':review['nbaBirthDate'],'espn':review['espnBirthDate']})
+                record['sources'] += [review['nbaProfileUrl']]+[g['espnUrl'] for g in review['games']]
+                discrepancies.append({'nbaId':nba_id,'name':row['PLAYER'],**record['birthDateDiscrepancy'],
+                                      'verifiedGames':len(review['games']),'reviewedAt':review['verifiedAt']})
             verified.append(nba_id)
     result = {'schema': 1, 'league': 'NBA', 'capturedAt': captured_at, 'season': season,
-              'method': 'Unique normalized full name, matching birthdate and current team on NBA.com and ESPN; retain previously verified stable IDs',
+              'method': 'Unique normalized name and matching current team, plus matching birthdate or three explicitly reviewed matching game records; retain previously verified stable IDs and source discrepancies',
               'players': dict(sorted(records.items(), key=lambda r: int(r[0]))),
               'roster': sorted(roster, key=lambda r: (int(r['teamId']), int(r['nbaId']))),
-              'verifiedRosterPlayers': len(verified), 'unresolved': unresolved}
+              'verifiedRosterPlayers': len(verified), 'unresolved': unresolved,
+              'reviewedBirthdateDiscrepancies':discrepancies}
     core.verified_identity_index(snapshot, {}, now, result)
     return result
 
@@ -184,7 +209,9 @@ def main():
     target = ROOT / 'data/nba-player-identities.json'
     previous = json.loads(target.read_text()) if target.exists() else None
     snapshot = json.loads((ROOT / 'data/nba-player-strength.json').read_text())
-    result = build_registry(snapshot, previous, observations, captured_at, season)
+    review_path=ROOT/'data/nba-identity-reviews.json'
+    reviews=json.loads(review_path.read_text()) if review_path.exists() else None
+    result = build_registry(snapshot, previous, observations, captured_at, season, reviews)
     temp = target.with_suffix('.tmp')
     temp.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     temp.replace(target)

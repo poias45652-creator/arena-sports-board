@@ -31,6 +31,21 @@ test('expired NBA optional-player budget performs no network request',async t=>{
  await assert.rejects(officialAnalysisPlayer(123,Date.now()-1),BasketballSourceUnavailable);assert.equal(calls,0);
 });
 
+test('actual Oscar Tshiebwe G League redirect is unavailable NBA evidence, never imported statistics',async t=>{
+ const directory={props:{pageProps:{players:[{PERSON_ID:1631131,PLAYER_SLUG:'oscar-tshiebwe'}]}}};
+ // Exact discriminator returned by both public NBA player URLs on 2026-12-01.
+ const redirected={props:{pageProps:{page:{props:{site:'gleague',teamId:'gleague'}},messages:{},stats:{PTS:99},careerStats:[]}}};
+ let playerRequests=0;
+ t.mock.method(globalThis,'fetch',async url=>{
+  const value=String(url);
+  if(value==='https://www.nba.com/players')return new Response('<script id="__NEXT_DATA__">'+JSON.stringify(directory)+'</script>');
+  assert.equal(value,'https://www.nba.com/player/1631131/oscar-tshiebwe');playerRequests++;
+  return new Response('<script id="__NEXT_DATA__">'+JSON.stringify(redirected)+'</script>');
+ });
+ await assert.rejects(officialAnalysisPlayer(1631131),error=>error instanceof BasketballSourceUnavailable&&error.retryable===false);
+ assert.equal(playerRequests,1);
+});
+
 test('NBA and WNBA routes return waiting analysis without throwing on absent probabilities or saving a pick',async()=>{
  const presentation=await import(moduleUrl('lib/nba-analysis.ts')),efficiency=await import(moduleUrl('lib/basketball-efficiency.ts'));
  for(const league of ['nba','wnba'])for(const state of ['scheduled','final']){

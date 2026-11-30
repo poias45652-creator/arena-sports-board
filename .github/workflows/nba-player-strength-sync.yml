@@ -10,6 +10,7 @@ on:
       - 'scripts/nba-player-identities.py'
       - 'scripts/test_nba_identity_refresh.py'
       - 'data/nba-player-identities.json'
+      - 'data/nba-identity-reviews.json'
       - '.github/workflows/nba-player-strength-sync.yml'
 permissions:
   contents: write

@@ -138,6 +138,61 @@ def snapshot(hist,players,names,index,now):
         if f:teams[id]={**f,'lastPlayed':rows[-1]['at'],'pointsFor':sum(g['h'] if g['home']==id else g['a'] for g in rows)/len(rows),'pointsAgainst':sum(g['a'] if g['home']==id else g['h'] for g in rows)/len(rows)}
     return {'schema':1,'capturedAt':datetime.fromtimestamp(now,timezone.utc).isoformat(),'source':f'{LEAGUE}.com player identities; SportsDataverse ESPN {LEAGUE} verified individual boxes','players':ps,'teams':teams,'unmatchedNames':excluded,'identityMethod':'unique exact normalized full name on both sources'}
 
+IDENTITY_BOX_FIELDS=('MIN','PTS','FGM','FGA','FG3M','FG3A','FTM','FTA','OREB','DREB','REB','AST','STL','BLK','TOV','PF')
+
+def validate_identity_review(review,nba_id,source_id,name,now):
+    """A conflicting DOB is not corrected; independently matching game records
+    can establish a stable cross-provider identity without choosing a birthday.
+    Stored evidence is an explicit, auditable review, never a fuzzy-name rule.
+    """
+    if (not isinstance(review,dict) or not isinstance(name,str) or not name_key(name)
+        or not isinstance(review.get('name'),str) or not isinstance(nba_id,str) or not re.fullmatch(r'[1-9][0-9]*',nba_id)
+        or not isinstance(source_id,str) or not re.fullmatch(r'[1-9][0-9]*',source_id)
+        or review.get('nbaId')!=nba_id or review.get('sourceId')!=source_id or name_key(review['name'])!=name_key(name)):
+        raise ValueError('Identity review does not match player')
+    try:
+        checked=timestamp(review['verifiedAt'])
+        dates=[datetime.strptime(review[k],'%Y-%m-%d') for k in ('nbaBirthDate','espnBirthDate')]
+    except (KeyError,ValueError,TypeError,AttributeError):raise ValueError('Invalid identity review dates') from None
+    if not math.isfinite(checked) or checked>now or dates[0]==dates[1]:raise ValueError('Invalid identity review dates')
+    if review.get('nbaProfileUrl')!=f'https://www.nba.com/player/{nba_id}':raise ValueError('Invalid NBA review source')
+    games=review.get('games',[])
+    if not isinstance(games,list) or len(games)<3:raise ValueError('At least three independent game records required')
+    seen_nba=set();seen_espn=set();seen_dates=set()
+    for game in games:
+        if not isinstance(game,dict):raise ValueError('Invalid reviewed game')
+        n,e=game.get('nba',{}),game.get('espn',{})
+        ng,eg=n.get('gameId',''),e.get('gameId','')
+        if (not re.fullmatch(r'00[24][0-9]{7}',ng) or not re.fullmatch(r'[1-9][0-9]*',eg)
+            or ng in seen_nba or eg in seen_espn or n.get('date') in seen_dates):
+            raise ValueError('Duplicate or invalid reviewed game')
+        if n.get('playerId')!=nba_id or e.get('playerId')!=source_id or any(not isinstance(side.get('name'),str) or name_key(side['name'])!=name_key(name) for side in (n,e)):
+            raise ValueError('Reviewed game player mismatch')
+        if any(n.get(k)!=e.get(k) for k in ('date','team','opponent','home','season','phase')) or n.get('phase') not in ('regular','postseason'):
+            raise ValueError('Reviewed game fixture mismatch')
+        if (not isinstance(n.get('home'),bool) or not isinstance(n.get('season'),int)
+            or not re.fullmatch(r'[A-Z]{2,3}',n.get('team','')) or not re.fullmatch(r'[A-Z]{2,3}',n.get('opponent',''))
+            or n['team']==n['opponent'] or n.get('completed') is not True or e.get('completed') is not True):
+            raise ValueError('Invalid reviewed fixture')
+        if not 1947<=n['season']<=2100 or ng[3:5]!=str(n['season']-1)[-2:] or ng[2]!=('2' if n['phase']=='regular' else '4'):
+            raise ValueError('Reviewed NBA game season/phase mismatch')
+        try:game_at=datetime.strptime(n['date'],'%Y-%m-%d').replace(tzinfo=timezone.utc).timestamp()
+        except (KeyError,ValueError,TypeError):raise ValueError('Invalid reviewed game date') from None
+        if game_at>checked:raise ValueError('Future reviewed game')
+        if game.get('nbaUrl')!=f'https://www.nba.com/game/{ng}/box-score' or game.get('espnUrl')!=f'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event={eg}':
+            raise ValueError('Invalid reviewed game source')
+        for side in (n,e):
+            stats=side.get('stats',{})
+            if set(stats)!=set(IDENTITY_BOX_FIELDS) or any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or v<0 for v in stats.values()):
+                raise ValueError('Incomplete reviewed game statistics')
+            if stats['MIN']<=0 or stats['MIN']>80 or 2*stats['FGM']+stats['FG3M']+stats['FTM']!=stats['PTS'] or stats['OREB']+stats['DREB']!=stats['REB']:
+                raise ValueError('Invalid reviewed game statistics')
+            if not (stats['FG3M']<=stats['FGM']<=stats['FGA'] and stats['FTM']<=stats['FTA'] and stats['FG3M']<=stats['FG3A']<=stats['FGA']):
+                raise ValueError('Invalid reviewed shot totals')
+        if any(n['stats'][k]!=e['stats'][k] for k in IDENTITY_BOX_FIELDS):raise ValueError('Reviewed game statistics disagree')
+        seen_nba.add(ng);seen_espn.add(eg);seen_dates.add(n['date'])
+    return review
+
 def verified_identity_index(previous,names,now,registry=None):
     """Reuse identity pairs, NEVER previous statistics or current roster claims.
 
@@ -165,10 +220,14 @@ def verified_identity_index(previous,names,now,registry=None):
             try:age=now-timestamp(row['verifiedAt'])
             except (KeyError,TypeError,ValueError,AttributeError):raise ValueError('Invalid registry verification time') from None
             if not math.isfinite(age) or age<registry_age:raise ValueError('Invalid registry verification time')
-            if row.get('method') not in ('legacy_snapshot','name_birthdate_team') or not isinstance(row.get('sources'),list) or not row['sources'] or not all(isinstance(u,str) and u.startswith('https://') for u in row['sources']):
+            if row.get('method') not in ('legacy_snapshot','name_birthdate_team','name_team_reviewed_game_logs') or not isinstance(row.get('sources'),list) or not row['sources'] or not all(isinstance(u,str) and u.startswith('https://') for u in row['sources']):
                 raise ValueError('Missing identity provenance')
             if row['method']=='name_birthdate_team' and (not re.fullmatch(r'\d{4}-\d{2}-\d{2}',row.get('birthDate','')) or not isinstance(row.get('nbaName'),str) or name_key(row['nbaName'])!=name_key(row.get('name','')) or len(row['sources'])!=2):
                 raise ValueError('Incomplete verified identity evidence')
+            if row['method']=='name_team_reviewed_game_logs':
+                review=validate_identity_review(row.get('identityReview'),nba_id,row.get('sourceId'),row.get('name',''),timestamp(row['verifiedAt']))
+                if row.get('birthDateDiscrepancy')!={'nba':review['nbaBirthDate'],'espn':review['espnBirthDate']} or 'birthDate' in row:
+                    raise ValueError('Reviewed birthdate discrepancy must be retained')
             old=records.get(nba_id)
             if old and old.get('sourceId')!=row.get('sourceId'):raise ValueError('Conflicting verified NBA identity')
             records[nba_id]=row
@@ -237,7 +296,8 @@ def main():
                 'ratedRosterPlayers':sum(str(r['nbaId']) in s['players'] for r in roster),
                 'missingRosterPlayers':[{'nbaId':r['nbaId'],'name':r['name']} for r in roster if str(r['nbaId']) not in s['players']],
                 'lowSampleRosterPlayers':[{'nbaId':r['nbaId'],'name':r['name'],'games':s['players'][str(r['nbaId'])]['games']} for r in roster if str(r['nbaId']) in s['players'] and s['players'][str(r['nbaId'])]['games']<8],
-                'unresolvedRosterIdentities':registry.get('unresolved',[])}
+                'unresolvedRosterIdentities':registry.get('unresolved',[]),
+                'reviewedBirthdateDiscrepancies':registry.get('reviewedBirthdateDiscrepancies',[])}
     target=ROOT/'data/nba-player-strength.json';temp=target.with_suffix('.tmp');temp.write_text(json.dumps(s,separators=(',',':'))+'\n');temp.replace(target)
     print(json.dumps({'games':len(games),'players':len(s['players']),'teams':len(s['teams']),'unmatchedCount':len(s['unmatchedNames'])}))
 if __name__=='__main__':main()
