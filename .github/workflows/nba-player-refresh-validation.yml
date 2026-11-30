@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/nba-player-strength.py'
+      - 'scripts/nba-player-identities.py'
+      - 'data/nba-player-identities.json'
       - 'scripts/test_nba_identity_refresh.py'
       - 'scripts/verify-nba-live-analysis.mjs'
       - 'data/nba-player-strength.json'
@@ -11,9 +13,11 @@ on:
       - '.github/workflows/nba-player-refresh-validation.yml'
       - '.github/workflows/nba-player-strength-sync.yml'
   push:
-    branches: ['fix/yj-nba-player-refresh-20261005']
+    branches: ['main', 'fix/yj-nba-player-refresh-20261005']
     paths:
       - 'scripts/nba-player-strength.py'
+      - 'scripts/nba-player-identities.py'
+      - 'data/nba-player-identities.json'
       - 'scripts/test_nba_identity_refresh.py'
       - 'scripts/verify-nba-live-analysis.mjs'
       - 'lib/nba*.ts'
@@ -59,6 +63,7 @@ jobs:
           def ts(value):
               return datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
           old = json.loads(Path('evidence/nba-before.json').read_text())
+          registry = json.loads(Path('data/nba-player-identities.json').read_text())
           new = json.loads(Path('data/nba-player-strength.json').read_text())
           started = Path('evidence/refresh-started.txt').read_text().strip()
           assert new['schema'] == 1 and len(new['teams']) == 30
@@ -67,9 +72,11 @@ jobs:
           assert new['identitySourceCapturedAt'] == old.get('identitySourceCapturedAt', old['capturedAt'])
           assert ts(new['capturedAt']) > ts(old['capturedAt'])
           assert len(new['sourceSeasons']) >= 1
+          assert new['identityRegistryCapturedAt'] == registry['capturedAt']
+          verified = {**old['players'], **registry['players']}
           for player_id, row in new['players'].items():
-              assert player_id in old['players']
-              assert row['sourceId'] == old['players'][player_id]['sourceId']
+              assert player_id in verified
+              assert row['sourceId'] == verified[player_id]['sourceId']
               assert all(math.isfinite(row[k]) for k in ('rate', 'minutes', 'points', 'lastPlayed'))
               assert row['lastPlayed'] < ts(new['capturedAt'])
           report = {'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
@@ -102,3 +109,4 @@ jobs:
       - name: Require actual analyses to be ready
         if: steps.live.outcome != 'success'
         run: exit 1
+

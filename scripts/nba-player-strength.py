@@ -138,7 +138,7 @@ def snapshot(hist,players,names,index,now):
         if f:teams[id]={**f,'lastPlayed':rows[-1]['at'],'pointsFor':sum(g['h'] if g['home']==id else g['a'] for g in rows)/len(rows),'pointsAgainst':sum(g['a'] if g['home']==id else g['h'] for g in rows)/len(rows)}
     return {'schema':1,'capturedAt':datetime.fromtimestamp(now,timezone.utc).isoformat(),'source':f'{LEAGUE}.com player identities; SportsDataverse ESPN {LEAGUE} verified individual boxes','players':ps,'teams':teams,'unmatchedNames':excluded,'identityMethod':'unique exact normalized full name on both sources'}
 
-def verified_identity_index(previous,names,now):
+def verified_identity_index(previous,names,now,registry=None):
     """Reuse identity pairs, NEVER previous statistics or current roster claims.
 
     NBA.com person IDs and ESPN athlete IDs are stable identifiers. A 403 on
@@ -153,8 +153,27 @@ def verified_identity_index(previous,names,now):
     except (TypeError,ValueError,AttributeError):
         raise ValueError('Invalid identity verification timestamp') from None
     if not math.isfinite(age) or age<0:raise ValueError('Invalid identity verification timestamp')
+    records=dict(previous['players'])
+    if registry is not None:
+        if registry.get('schema')!=1 or registry.get('league')!='NBA' or not isinstance(registry.get('players'),dict):
+            raise ValueError('Invalid NBA identity registry')
+        try:registry_age=now-timestamp(registry['capturedAt'])
+        except (KeyError,TypeError,ValueError,AttributeError):raise ValueError('Invalid registry timestamp') from None
+        if not math.isfinite(registry_age) or registry_age<0:raise ValueError('Invalid registry timestamp')
+        for nba_id,row in registry['players'].items():
+            if not isinstance(row,dict):raise ValueError('Invalid registry identity')
+            try:age=now-timestamp(row['verifiedAt'])
+            except (KeyError,TypeError,ValueError,AttributeError):raise ValueError('Invalid registry verification time') from None
+            if not math.isfinite(age) or age<registry_age:raise ValueError('Invalid registry verification time')
+            if row.get('method') not in ('legacy_snapshot','name_birthdate_team') or not isinstance(row.get('sources'),list) or not row['sources'] or not all(isinstance(u,str) and u.startswith('https://') for u in row['sources']):
+                raise ValueError('Missing identity provenance')
+            if row['method']=='name_birthdate_team' and (not re.fullmatch(r'\d{4}-\d{2}-\d{2}',row.get('birthDate','')) or not isinstance(row.get('nbaName'),str) or name_key(row['nbaName'])!=name_key(row.get('name','')) or len(row['sources'])!=2):
+                raise ValueError('Incomplete verified identity evidence')
+            old=records.get(nba_id)
+            if old and old.get('sourceId')!=row.get('sourceId'):raise ValueError('Conflicting verified NBA identity')
+            records[nba_id]=row
     index=[];seen=set()
-    for nba_id,row in previous['players'].items():
+    for nba_id,row in records.items():
         if not isinstance(row,dict):raise ValueError('Invalid verified identity')
         source_id=row.get('sourceId');saved_name=row.get('name')
         if (not isinstance(nba_id,str) or not re.fullmatch(r'[1-9][0-9]*',nba_id)
@@ -190,7 +209,10 @@ def main():
     else:
         years=[2023,2024,2025,2026];index=json.loads((folder/'players.json').read_text())['props']['pageProps']['players']
     games,names=read_games(folder,years);games=[g for g in games if g['at']+6*3600<now];assert len(games)>=1000
-    if args.refresh:index,identity_verified_at=verified_identity_index(previous,names,now)
+    if args.refresh:
+        registry_path=ROOT/'data/nba-player-identities.json'
+        registry=json.loads(registry_path.read_text()) if registry_path.exists() else None
+        index,identity_verified_at=verified_identity_index(previous,names,now,registry)
     samples,hist,players=chronological(games)
     if args.train:
         train=[r for r in samples if r['year']==2024];tune=[r for r in samples if r['year']==2025];test=[r for r in samples if r['year']==2026]
@@ -208,6 +230,15 @@ def main():
         s['identityMethod']='previously verified NBA.com/ESPN ID pairs; exact source ID and normalized name; ambiguous or unknown identities excluded'
         s['source']='Previously verified NBA.com identities; freshly checked SportsDataverse ESPN NBA verified individual boxes'
         s['sourceSeasons']=years
+        if registry is not None:
+            s['identityRegistryCapturedAt']=registry['capturedAt']
+            roster=registry.get('roster',[])
+            s['identityCoverage']={'rosterCapturedAt':registry['capturedAt'],'rosterPlayers':len(roster),
+                'ratedRosterPlayers':sum(str(r['nbaId']) in s['players'] for r in roster),
+                'missingRosterPlayers':[{'nbaId':r['nbaId'],'name':r['name']} for r in roster if str(r['nbaId']) not in s['players']],
+                'lowSampleRosterPlayers':[{'nbaId':r['nbaId'],'name':r['name'],'games':s['players'][str(r['nbaId'])]['games']} for r in roster if str(r['nbaId']) in s['players'] and s['players'][str(r['nbaId'])]['games']<8],
+                'unresolvedRosterIdentities':registry.get('unresolved',[])}
     target=ROOT/'data/nba-player-strength.json';temp=target.with_suffix('.tmp');temp.write_text(json.dumps(s,separators=(',',':'))+'\n');temp.replace(target)
     print(json.dumps({'games':len(games),'players':len(s['players']),'teams':len(s['teams']),'unmatchedCount':len(s['unmatchedNames'])}))
 if __name__=='__main__':main()
+

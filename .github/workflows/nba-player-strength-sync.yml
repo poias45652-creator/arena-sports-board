@@ -7,6 +7,9 @@ on:
     branches: [main]
     paths:
       - 'scripts/nba-player-strength.py'
+      - 'scripts/nba-player-identities.py'
+      - 'scripts/test_nba_identity_refresh.py'
+      - 'data/nba-player-identities.json'
       - '.github/workflows/nba-player-strength-sync.yml'
 permissions:
   contents: write
@@ -24,14 +27,22 @@ jobs:
           python-version: '3.12'
       - name: Validate identity reuse and integrity protections
         run: python scripts/test_nba_identity_refresh.py
+      - name: Verify current identities against NBA and ESPN rosters
+        id: identities
+        continue-on-error: true
+        run: python scripts/nba-player-identities.py
+      - name: Report retained identity verification time
+        if: steps.identities.outcome != 'success'
+        run: echo '::warning::Identity sources could not be fully verified. Retaining the existing registry and its original verification times; refreshing observed boxscores only.'
       - name: Refresh verified individual results
         run: python scripts/nba-player-strength.py --refresh
       - name: Publish validated snapshot
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/nba-player-strength.json
+          git add data/nba-player-strength.json data/nba-player-identities.json
           if ! git diff --cached --quiet; then
             git commit -m 'Refresh NBA player strength snapshot'
             git push origin HEAD:main
           fi
+

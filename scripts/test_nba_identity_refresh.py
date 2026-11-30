@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('nba_refresh', ROOT / 'scripts/nba-player-strength.py')
 core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
+identity_spec = importlib.util.spec_from_file_location('nba_identities', ROOT / 'scripts/nba-player-identities.py')
+identities = importlib.util.module_from_spec(identity_spec)
+identity_spec.loader.exec_module(identities)
 NOW = core.timestamp('2026-10-05T12:00:00+00:00')
 VERIFIED = '2026-10-03T08:40:23+00:00'
 
@@ -23,6 +26,28 @@ def previous():
 def observed_row():
     return {'at': NOW - 86400, 'm': 30, 'gs': 15, 'pts': 21,
             'reb': 6, 'ast': 4, 'stl': 1, 'blk': 1, 'tov': 2}
+
+
+def roster_observations():
+    observations = []
+    for team_id, (code, nba_id, slug) in identities.TEAMS.items():
+        espn, nba = [], []
+        for i in range(8):
+            person_id = int(team_id)*100+i+10000
+            source_id = str(person_id+20000)
+            name = f'Observed Player {person_id}'
+            espn.append({'id': source_id, 'uid': f's:40~l:46~a:{source_id}', 'fullName': name, 'dateOfBirth': '2000-01-01T08:00Z'})
+            nba.append({'PLAYER_ID': person_id, 'PLAYER': name, 'BIRTH_DATE': 'JAN 01, 2000', 'TeamID': nba_id, 'SEASON': '2026', 'LeagueID': '00'})
+        observations.append({'teamId': team_id,
+                             'nbaUrl': f'https://www.nba.com/team/{nba_id}/{slug}',
+                             'espnUrl': f'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team_id}/roster',
+                             'espn': {'team': {'id': team_id, 'abbreviation': code}, 'season': {'year': 2027}, 'athletes': espn},
+                             'nba': {'id': str(nba_id), 'info': {'TEAM_ID': nba_id, 'SEASON_YEAR': '2026-27'}, 'roster': nba}})
+    return observations
+
+
+def registry(observations=None, saved=None):
+    return identities.build_registry(previous(), saved, observations or roster_observations(), '2026-10-05T12:00:00+00:00', 2027)
 
 
 class IdentityRefreshTests(unittest.TestCase):
@@ -119,6 +144,67 @@ class IdentityRefreshTests(unittest.TestCase):
         self.assertIn('rosterSeason', source)
         self.assertIn('recommendationEligible:false', source)
 
+    def test_new_verified_identity_joins_fresh_statistics(self):
+        index, date = core.verified_identity_index(previous(), {'30100': 'Observed Player 10100'}, NOW, registry())
+        result = core.snapshot(defaultdict(list), {'30100': [observed_row()]}, {'30100': 'Observed Player 10100'}, index, NOW)
+        self.assertEqual(result['players']['10100']['points'], 21)
+        self.assertEqual(result['players']['10100']['sourceId'], '30100')
+        self.assertEqual(date, VERIFIED)
+
+    def test_durable_identity_survives_missing_production_and_roster_membership(self):
+        saved = registry()
+        saved['players']['99999'] = {**saved['players']['1001'], 'name': 'Returning Player', 'sourceId': '88888'}
+        updated = registry(saved=saved)
+        empty_snapshot = {**previous(), 'players': {}}
+        index, _ = core.verified_identity_index(empty_snapshot, {'88888': 'Returning Player'}, NOW, updated)
+        self.assertEqual(index[0]['PERSON_ID'], '99999')
+        self.assertEqual(updated['players']['99999']['verifiedAt'], VERIFIED)
+
+    def test_real_reported_cameron_carr_birthdate_conflict_is_not_guessed(self):
+        rows = roster_observations()
+        rows[0]['nba']['roster'][0].update(PLAYER='Cameron Carr', BIRTH_DATE='NOV 24, 2004')
+        rows[0]['espn']['athletes'][0].update(fullName='Cameron Carr', dateOfBirth='2004-11-21T08:00Z')
+        result = registry(rows)
+        self.assertNotIn('10100', result['players'])
+        self.assertEqual(result['unresolved'][0]['reason'], 'birthdate_missing_or_conflicting')
+
+    def test_missing_birthdate_and_duplicate_name_are_unresolved(self):
+        for field in ('birthdate', 'name'):
+            rows = roster_observations()
+            if field == 'birthdate': rows[0]['espn']['athletes'][0].pop('dateOfBirth')
+            else: rows[0]['espn']['athletes'][1]['fullName'] = rows[0]['espn']['athletes'][0]['fullName']
+            self.assertNotIn('10100', registry(rows)['players'])
+
+    def test_transfer_disagreement_does_not_create_a_new_pair(self):
+        rows = roster_observations()
+        rows[0]['espn']['athletes'][0], rows[1]['espn']['athletes'][0] = rows[1]['espn']['athletes'][0], rows[0]['espn']['athletes'][0]
+        result = registry(rows)
+        self.assertNotIn('10100', result['players'])
+        self.assertEqual(result['unresolved'][0]['reason'], 'team_conflict')
+
+    def test_incomplete_stale_cross_league_or_duplicate_rosters_fail_closed(self):
+        for change in ('missing_team', 'old_season', 'wrong_league', 'duplicate_nba', 'duplicate_espn'):
+            rows = roster_observations()
+            if change == 'missing_team': rows.pop()
+            elif change == 'old_season': rows[0]['espn']['season']['year'] = 2026
+            elif change == 'wrong_league': rows[0]['espn']['athletes'][0]['uid'] = 's:40~l:59~a:30100'
+            elif change == 'duplicate_nba': rows[1]['nba']['roster'][0]['PLAYER_ID'] = 10100
+            else: rows[1]['espn']['athletes'][0] = copy.deepcopy(rows[0]['espn']['athletes'][0])
+            with self.subTest(change=change), self.assertRaises(ValueError): registry(rows)
+
+    def test_registry_conflicting_id_or_invalid_provenance_fails_closed(self):
+        for change in ('nba_conflict', 'espn_conflict', 'future', 'later_than_capture', 'league', 'sources', 'evidence'):
+            saved = registry()
+            if change == 'nba_conflict': saved['players']['1001']['sourceId'] = '9999'
+            elif change == 'espn_conflict': saved['players']['10100']['sourceId'] = '201'
+            elif change == 'future': saved['capturedAt'] = '2026-10-06T00:00:00+00:00'
+            elif change == 'later_than_capture': saved['players']['10100']['verifiedAt'] = '2026-10-05T13:00:00+00:00'
+            elif change == 'league': saved['league'] = 'WNBA'
+            elif change == 'sources': saved['players']['10100']['sources'] = []
+            else: saved['players']['10100'].pop('birthDate')
+            with self.subTest(change=change), self.assertRaises(ValueError): core.verified_identity_index(previous(), {}, NOW, saved)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
+

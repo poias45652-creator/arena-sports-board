@@ -51,3 +51,28 @@ the snapshot. Snapshots older than 36 hours, unavailable current rosters, or
 less than 75% of estimated minutes supported by eight individual games
 withhold a forecast. NBA.com page caches expire after 15 minutes. WNBA is
 unchanged.
+
+## 2026-11-30 identity refresh
+
+`data/nba-player-identities.json` now persists verified NBA/ESPN identifier
+pairs separately from the rolling production snapshot. The three-hour refresh
+checks all 30 NBA.com and ESPN rosters: a new identity requires a unique
+normalized full name, the same birthdate and the same current team. Both
+responses must describe the current NBA season; duplicate IDs or conflicting
+existing mappings fail closed. Birthdate/name/team discrepancies are reported,
+not guessed. Previously verified pairs are retained even without recent play.
+
+Each pair retains its own verification time and source URLs. The old snapshot's
+`identitySourceCapturedAt` still describes its original verification baseline;
+`identityRegistryCapturedAt` describes the newer roster cross-check. A failed
+roster request leaves the registry untouched while observed statistics can
+still refresh using previously verified identities. Roster membership in this
+file is audit evidence only; runtime membership and injury checks still use
+current NBA.com sources and existing freshness/coverage gates.
+
+`identityCoverage` distinguishes current roster players without any qualifying
+boxscore history, players with fewer than eight observed games, and unresolved
+identity evidence. `unmatchedNames` also contains historical players and must
+not be presented as the count of missing active players. Adding verified
+identities changes data coverage, not the model's historical validation score.
+

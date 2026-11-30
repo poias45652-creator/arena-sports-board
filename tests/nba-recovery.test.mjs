@@ -36,6 +36,7 @@ test('NBA and WNBA routes return waiting analysis without throwing on absent pro
  for(const league of ['nba','wnba'])for(const state of ['scheduled','final']){
   const result={game:{...game,state},analysis:{status:'waiting',model:`${league}-efficiency-monte-carlo-v2`},sourceFetchedAt:new Date().toISOString()};
   const dependencies={'@/lib/basketball-live-source':{},
+   '@/server/live-match-collector.mjs':{collectedMatch(){throw Error('Analysis must not use the live detail collector');}},
    '@/lib/basketball-efficiency':efficiency,'@/lib/nba-model-weights':await import(moduleUrl('lib/nba-model-weights.ts')),'@/lib/nba-analysis':presentation,
    '@/db':{getRawDb(){throw Error('Waiting report must not read database');}},'@/lib/daily-win-rate':{saveDailyForecast(){throw Error('Waiting report must not save pick');}},
    '@/lib/nba-official':{},'@/lib/wnba-roster':{},
@@ -55,6 +56,7 @@ for(const league of ['nba','wnba'])test(`custom ${league.toUpperCase()} forecast
  let saved=0,queries=[];
  const result={game,analysis:base};
  const dependencies={'@/lib/basketball-live-source':{},
+  '@/server/live-match-collector.mjs':{collectedMatch(){throw Error('Analysis must not use the live detail collector');}},
   '@/lib/basketball-efficiency':efficiency,'@/lib/nba-model-weights':settings,'@/lib/nba-analysis':{nbaPick:()=>({})},
   '@/db':{getRawDb:()=>({})},'@/lib/daily-win-rate':{saveDailyForecast:async()=>{saved++;return true;}},
   '@/lib/nba-official':{},'@/lib/wnba-roster':{},[`@/lib/${league}`]:{[`${league}Day`]:()=> '2026-10-14',[`valid${league==='nba'?'Nba':'Wnba'}Day`]:()=>true},

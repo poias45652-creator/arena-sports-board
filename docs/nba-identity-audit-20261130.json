@@ -1,0 +1,552 @@
+{
+  "verifiedAt": "2026-11-30T15:45:56.843731+00:00",
+  "sourceCommit": "04c541028ae4206900d886010d7e7241f09a229d",
+  "statsCapturedAt": "2026-11-30T15:48:50.986448+00:00",
+  "identityPairs": 568,
+  "newVerifiedIdentityPairs": 88,
+  "rosterPlayers": 527,
+  "before": {
+    "players": 480,
+    "unmatchedNames": 169,
+    "ratedRosterPlayers": 438,
+    "rosterWithEightGames": 433
+  },
+  "after": {
+    "players": 550,
+    "unmatchedNames": 99,
+    "ratedRosterPlayers": 508,
+    "rosterWithEightGames": 478
+  },
+  "newRatedPlayers": [
+    {
+      "nbaId": "1626168",
+      "name": "Trey Lyles",
+      "sourceId": "3136196",
+      "games": 21
+    },
+    {
+      "nbaId": "1626209",
+      "name": "Mario Hezonja",
+      "sourceId": "2995706",
+      "games": 20
+    },
+    {
+      "nbaId": "1627777",
+      "name": "Georges Niang",
+      "sourceId": "2990969",
+      "games": 20
+    },
+    {
+      "nbaId": "1627832",
+      "name": "Fred VanVleet",
+      "sourceId": "2991230",
+      "games": 17
+    },
+    {
+      "nbaId": "1629216",
+      "name": "Gabe Vincent",
+      "sourceId": "3137259",
+      "games": 40
+    },
+    {
+      "nbaId": "1629605",
+      "name": "Tacko Fall",
+      "sourceId": "3904625",
+      "games": 6
+    },
+    {
+      "nbaId": "1630169",
+      "name": "Tyrese Haliburton",
+      "sourceId": "4396993",
+      "games": 4
+    },
+    {
+      "nbaId": "1641736",
+      "name": "Reece Beekman",
+      "sourceId": "4432187",
+      "games": 1
+    },
+    {
+      "nbaId": "1641759",
+      "name": "Dillon Mitchell",
+      "sourceId": "5106283",
+      "games": 1
+    },
+    {
+      "nbaId": "1641780",
+      "name": "Johni Broome",
+      "sourceId": "4433569",
+      "games": 14
+    },
+    {
+      "nbaId": "1642284",
+      "name": "Alex Karaban",
+      "sourceId": "4917149",
+      "games": 9
+    },
+    {
+      "nbaId": "1642350",
+      "name": "Trevon Brazile",
+      "sourceId": "4698719",
+      "games": 18
+    },
+    {
+      "nbaId": "1642394",
+      "name": "Baba Miller",
+      "sourceId": "5075626",
+      "games": 15
+    },
+    {
+      "nbaId": "1642865",
+      "name": "Yaxel Lendeborg",
+      "sourceId": "5175737",
+      "games": 20
+    },
+    {
+      "nbaId": "1642881",
+      "name": "Bogoljub Markovic",
+      "sourceId": "5214989",
+      "games": 3
+    },
+    {
+      "nbaId": "1642889",
+      "name": "Labaron Philon Jr.",
+      "sourceId": "4873090",
+      "games": 14
+    },
+    {
+      "nbaId": "1642892",
+      "name": "Bennett Stirtz",
+      "sourceId": "5241364",
+      "games": 20
+    },
+    {
+      "nbaId": "1642912",
+      "name": "Isaiah Evans",
+      "sourceId": "5061585",
+      "games": 8
+    },
+    {
+      "nbaId": "1643022",
+      "name": "Jaden Akins",
+      "sourceId": "4683730",
+      "games": 1
+    },
+    {
+      "nbaId": "1643133",
+      "name": "Lawson Lovering",
+      "sourceId": "4596528",
+      "games": 6
+    },
+    {
+      "nbaId": "1643265",
+      "name": "Jonas Aidoo",
+      "sourceId": "4684682",
+      "games": 1
+    },
+    {
+      "nbaId": "1643407",
+      "name": "AJ Dybantsa",
+      "sourceId": "5142718",
+      "games": 16
+    },
+    {
+      "nbaId": "1643408",
+      "name": "Darryn Peterson",
+      "sourceId": "5041955",
+      "games": 21
+    },
+    {
+      "nbaId": "1643409",
+      "name": "Cameron Boozer",
+      "sourceId": "5041935",
+      "games": 16
+    },
+    {
+      "nbaId": "1643410",
+      "name": "Caleb Wilson",
+      "sourceId": "5095151",
+      "games": 10
+    },
+    {
+      "nbaId": "1643411",
+      "name": "Darius Acuff Jr.",
+      "sourceId": "5142620",
+      "games": 19
+    },
+    {
+      "nbaId": "1643412",
+      "name": "Kingston Flemings",
+      "sourceId": "5149077",
+      "games": 15
+    },
+    {
+      "nbaId": "1643413",
+      "name": "Keaton Wagler",
+      "sourceId": "5254165",
+      "games": 19
+    },
+    {
+      "nbaId": "1643414",
+      "name": "Mikel Brown Jr.",
+      "sourceId": "5101761",
+      "games": 15
+    },
+    {
+      "nbaId": "1643415",
+      "name": "Brayden Burries",
+      "sourceId": "5082206",
+      "games": 21
+    },
+    {
+      "nbaId": "1643416",
+      "name": "Chris Cenac Jr.",
+      "sourceId": "5142621",
+      "games": 10
+    },
+    {
+      "nbaId": "1643417",
+      "name": "Nate Ament",
+      "sourceId": "5164559",
+      "games": 19
+    },
+    {
+      "nbaId": "1643419",
+      "name": "Hannes Steinbach",
+      "sourceId": "5281370",
+      "games": 8
+    },
+    {
+      "nbaId": "1643509",
+      "name": "Meleek Thomas",
+      "sourceId": "5041951",
+      "games": 17
+    },
+    {
+      "nbaId": "1643510",
+      "name": "Karim Lopez",
+      "sourceId": "5231919",
+      "games": 7
+    },
+    {
+      "nbaId": "1643512",
+      "name": "Allen Graves",
+      "sourceId": "5149115",
+      "games": 19
+    },
+    {
+      "nbaId": "1643515",
+      "name": "Christian Anderson",
+      "sourceId": "5060701",
+      "games": 17
+    },
+    {
+      "nbaId": "1643516",
+      "name": "Morez Johnson Jr.",
+      "sourceId": "4873153",
+      "games": 18
+    },
+    {
+      "nbaId": "1643517",
+      "name": "Dailyn Swain",
+      "sourceId": "4848625",
+      "games": 5
+    },
+    {
+      "nbaId": "1643520",
+      "name": "Koa Peat",
+      "sourceId": "5041953",
+      "games": 10
+    },
+    {
+      "nbaId": "1643530",
+      "name": "Aday Mara",
+      "sourceId": "5174983",
+      "games": 16
+    },
+    {
+      "nbaId": "1643536",
+      "name": "Ebuka Okorie",
+      "sourceId": "5258459",
+      "games": 5
+    },
+    {
+      "nbaId": "1643538",
+      "name": "Joshua Jefferson",
+      "sourceId": "4870564",
+      "games": 1
+    },
+    {
+      "nbaId": "1643542",
+      "name": "Tarris Reed Jr.",
+      "sourceId": "5105809",
+      "games": 12
+    },
+    {
+      "nbaId": "1643544",
+      "name": "Zuby Ejiofor",
+      "sourceId": "5106262",
+      "games": 13
+    },
+    {
+      "nbaId": "1643547",
+      "name": "Sergio de Larrea",
+      "sourceId": "5279129",
+      "games": 4
+    },
+    {
+      "nbaId": "1643551",
+      "name": "Ja'Kobi Gillespie",
+      "sourceId": "5107968",
+      "games": 4
+    },
+    {
+      "nbaId": "1643552",
+      "name": "Braden Smith",
+      "sourceId": "5105854",
+      "games": 12
+    },
+    {
+      "nbaId": "1643553",
+      "name": "Ryan Conwell",
+      "sourceId": "5107157",
+      "games": 17
+    },
+    {
+      "nbaId": "1643555",
+      "name": "Jaron Pierre Jr.",
+      "sourceId": "4703115",
+      "games": 7
+    },
+    {
+      "nbaId": "1643558",
+      "name": "Jaden Bradley",
+      "sourceId": "4432737",
+      "games": 9
+    },
+    {
+      "nbaId": "1643567",
+      "name": "Emanuel Sharp",
+      "sourceId": "5106058",
+      "games": 19
+    },
+    {
+      "nbaId": "1643568",
+      "name": "Nick Martinelli",
+      "sourceId": "5105832",
+      "games": 6
+    },
+    {
+      "nbaId": "1643570",
+      "name": "Bruce Thornton",
+      "sourceId": "5105837",
+      "games": 12
+    },
+    {
+      "nbaId": "1643576",
+      "name": "Maliq Brown",
+      "sourceId": "5105337",
+      "games": 2
+    },
+    {
+      "nbaId": "1643588",
+      "name": "Tobi Lawal",
+      "sourceId": "5106040",
+      "games": 8
+    },
+    {
+      "nbaId": "1643589",
+      "name": "Tyler Nickel",
+      "sourceId": "4838721",
+      "games": 2
+    },
+    {
+      "nbaId": "1643590",
+      "name": "Felix Okpara",
+      "sourceId": "5105841",
+      "games": 3
+    },
+    {
+      "nbaId": "1643591",
+      "name": "Tobe Awaka",
+      "sourceId": "5105555",
+      "games": 4
+    },
+    {
+      "nbaId": "1643621",
+      "name": "Tre Donaldson",
+      "sourceId": "4837356",
+      "games": 3
+    },
+    {
+      "nbaId": "1643624",
+      "name": "Bryce Hopkins",
+      "sourceId": "4565698",
+      "games": 8
+    },
+    {
+      "nbaId": "1643633",
+      "name": "Graham Ike",
+      "sourceId": "4703396",
+      "games": 13
+    },
+    {
+      "nbaId": "1643637",
+      "name": "Jaylin Sellers",
+      "sourceId": "4898010",
+      "games": 7
+    },
+    {
+      "nbaId": "1643717",
+      "name": "Josh Dix",
+      "sourceId": "5105800",
+      "games": 10
+    },
+    {
+      "nbaId": "1643721",
+      "name": "Carson Cooper",
+      "sourceId": "5105817",
+      "games": 3
+    },
+    {
+      "nbaId": "1643738",
+      "name": "Malik Dia",
+      "sourceId": "4712862",
+      "games": 2
+    },
+    {
+      "nbaId": "1643813",
+      "name": "Alpha Diallo",
+      "sourceId": "4065813",
+      "games": 5
+    },
+    {
+      "nbaId": "202681",
+      "name": "Kyrie Irving",
+      "sourceId": "6442",
+      "games": 15
+    },
+    {
+      "nbaId": "203081",
+      "name": "Damian Lillard",
+      "sourceId": "6606",
+      "games": 18
+    },
+    {
+      "nbaId": "203486",
+      "name": "Mason Plumlee",
+      "sourceId": "2488653",
+      "games": 27
+    }
+  ],
+  "rosterWithoutVerifiedBoxHistory": [
+    {
+      "nbaId": "1643539",
+      "name": "Henri Veesaar"
+    },
+    {
+      "nbaId": "1643572",
+      "name": "Rafael Castro"
+    },
+    {
+      "nbaId": "1631215",
+      "name": "Khalifa Diop"
+    },
+    {
+      "nbaId": "1643113",
+      "name": "Zack Austin"
+    },
+    {
+      "nbaId": "1643640",
+      "name": "Ernest Udeh Jr."
+    },
+    {
+      "nbaId": "1641844",
+      "name": "Tarik Biberović"
+    },
+    {
+      "nbaId": "1642391",
+      "name": "Ugonna Onyenso"
+    },
+    {
+      "nbaId": "1643595",
+      "name": "Quadir Copeland"
+    },
+    {
+      "nbaId": "1641751",
+      "name": "Arthur Kaluma"
+    },
+    {
+      "nbaId": "1643548",
+      "name": "Tyler Bilodeau"
+    },
+    {
+      "nbaId": "1643593",
+      "name": "Izaiyah Nelson"
+    },
+    {
+      "nbaId": "1627732",
+      "name": "Ben Simmons"
+    },
+    {
+      "nbaId": "1643519",
+      "name": "Jayden Quaintance"
+    },
+    {
+      "nbaId": "1642850",
+      "name": "Thomas Sorber"
+    },
+    {
+      "nbaId": "1642927",
+      "name": "Nate Bittle"
+    },
+    {
+      "nbaId": "1643563",
+      "name": "Richie Saunders"
+    },
+    {
+      "nbaId": "1642369",
+      "name": "Michael Ajayi"
+    },
+    {
+      "nbaId": "1643573",
+      "name": "Kylan Boswell"
+    }
+  ],
+  "unresolvedRosterEvidence": [
+    {
+      "nbaId": "1642277",
+      "name": "Johnny Furphy",
+      "reason": "birthdate_missing_or_conflicting"
+    },
+    {
+      "nbaId": "1643418",
+      "name": "Cameron Carr",
+      "reason": "birthdate_missing_or_conflicting"
+    },
+    {
+      "nbaId": "1641744",
+      "name": "Zach Edey",
+      "reason": "birthdate_missing_or_conflicting"
+    }
+  ],
+  "unmatchedNamesInCurrentRoster": [
+    "Cameron Carr"
+  ],
+  "modelSha256": "3aa47f5eb2fe6a1d72beaa158a249500ceab6a1ff36194998f7e874610f90a65",
+  "notes": [
+    "身分對照表與滾動戰力資料分開保存，無近期出賽不再造成已驗證身分遺失。",
+    "未對應姓名同時包含歷史球員，不代表現役球員缺漏人數。",
+    "生日衝突不新增對照；已有對照保留原驗證紀錄，不冒充本次通過核對。",
+    "模型係數與歷史準確率未變；本次改善資料覆蓋，尚未證明未來命中率提升。"
+  ],
+  "validation": {
+    "identityRegressionTests": 19,
+    "applicationTests": 751,
+    "productionBuild": "passed",
+    "liveUpcomingFixtures": 7,
+    "liveReady": 7,
+    "livePlayerContextApplied": 7,
+    "liveCheckedAt": "2026-11-30T15:54:26.128Z"
+  }
+}
