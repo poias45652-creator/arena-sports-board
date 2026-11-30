@@ -1,3 +1,4 @@
+import {publicMatchFocus} from '@/server/public-match-focus';
 import {savedTrialHistory} from '@/lib/free-trial-history';
 import {domesticLeague} from '@/lib/football-five-league';
 import {trialDay,onTrialDay,dailyTrialPick,trialProbabilities,trialScorePredictions,trialResult,retainTrialProgress,type TrialProgress,type TrialData,type TrialFixture} from '@/lib/free-trial';
@@ -206,6 +207,7 @@ async function historyResponse(){
 }
 
 export async function GET(request:Request){
+ if(request&&new URL(request.url).searchParams.get('fixtures')==='1')return publicMatchFocus(candidates,mlbProgress);
  if(request&&new URL(request.url).searchParams.get('history')==='1')return historyResponse();
  const day=trialDay();
  if(cached?.day===day&&cached.until>Date.now())return Response.json(cached.data,{headers:{'Cache-Control':'no-store'}});

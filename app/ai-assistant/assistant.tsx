@@ -30,12 +30,16 @@ export default function AiAssistant(){
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[question,setQuestion]=useState(''),[revision,setRevision]=useState(0),[messages,setMessages]=useState<Message[]>([]);
  const [nextBusy,setNextBusy]=useState(false),[nextNotice,setNextNotice]=useState('');
  const nextPending=useRef<AbortController|null>(null),found=useRef<{league:string;day:string;matches:AiMatch[]}|null>(null);
+ const requestedMatch=useRef<{league:string;day:string;id:string}|null>(null);
  const pending=useRef<AbortController|null>(null),log=useRef<HTMLDivElement>(null),locked=useRef(false);
  const selected=matches.find(g=>g.id===gameId),leagueName=leagues.find(l=>l.code===league)?.name||league;
  const sport=league==='MLB'||league==='NPB'?'baseball':league==='NBA'||league==='WNBA'?'basketball':'football';
  useEffect(()=>{
   const p=new URLSearchParams(location.search);setLeague(p.get('competition')||(p.get('league')==='FOOTBALL'?'eng.1':p.get('league'))||'MLB');
-  if(validAiDay(p.get('date')))setDay(p.get('date')!);
+  if(validAiDay(p.get('date'))) {
+   const date=p.get('date')!;setDay(date);
+   const id=p.get('game');if(id)requestedMatch.current={league:p.get('competition')||p.get('league')||'',day:date,id};
+  }
   const controller=new AbortController();
   fetch('/api/ai-assistant?kind=status',{cache:'no-store',signal:controller.signal}).then(async r=>{if(r.status===401){location.assign('/login');return;}const data=await r.json();if(!r.ok)throw Error(data.error);setLeagues(data.leagues);setAiEnabled(data.aiEnabled);setLeague(old=>data.leagues.some((l:any)=>l.code===old)?old:'MLB');setInitialized(true);}).catch(e=>{if(!controller.signal.aborted)setNotice(e.message||'助手暫時無法連線');});
   return()=>{controller.abort();pending.current?.abort();nextPending.current?.abort();};
@@ -46,7 +50,9 @@ export default function AiAssistant(){
   const cached=found.current;found.current=null;
   if(cached?.league===league&&cached.day===day){setMatches(cached.matches);setGameId(cached.matches[0]?.id||'');setLoading(false);return;}
   const controller=new AbortController();
-  fetch(`/api/ai-assistant?league=${encodeURIComponent(league)}&date=${day}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(60000)])}).then(async r=>{if(r.status===401){location.assign('/login');return;}const data=await r.json();if(!r.ok)throw Error(data.error);if(!controller.signal.aborted){setMatches(data.matches);setGameId(data.matches[0]?.id||'');}}).catch(e=>{if(!controller.signal.aborted)setNotice(e.name==='TimeoutError'?AI_INSUFFICIENT:e.message||AI_INSUFFICIENT);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+  fetch(`/api/ai-assistant?league=${encodeURIComponent(league)}&date=${day}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(60000)])}).then(async r=>{if(r.status===401){location.assign('/login');return;}const data=await r.json();if(!r.ok)throw Error(data.error);if(!controller.signal.aborted){setMatches(data.matches);const match=requestedMatch.current;requestedMatch.current=null;
+    if(match&&match.league===league&&match.day===day){const selected=data.matches.find((g:AiMatch)=>g.id===match.id);setGameId(selected?.id||'');if(!selected)setNotice('這場賽事目前沒有可用的助手分析。');}
+    else setGameId(data.matches[0]?.id||'');}}).catch(e=>{if(!controller.signal.aborted)setNotice(e.name==='TimeoutError'?AI_INSUFFICIENT:e.message||AI_INSUFFICIENT);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
   return()=>controller.abort();
  },[league,day,initialized,revision]);
  useEffect(()=>{if(log.current)log.current.scrollTop=log.current.scrollHeight;},[messages,busy]);
