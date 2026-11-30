@@ -44,6 +44,15 @@ test('current-list verification expires even when its old report is preserved',(
  const p=parse().get(202710);assert.ok(core.availabilityEvidenceFresh(p,now));assert.equal(core.availabilityEvidenceFresh(p,now+31*60000),false);
  assert.equal(core.availabilityEvidenceFresh({...p,availabilitySource:undefined},now),false);
 });
+test('previously reviewed NBA/ESPN birthday discrepancies retain exact identity and three-game proof',()=>{
+ const f=JSON.parse(readFileSync('tests/fixtures/player-strength/nba-reviewed-injuries-20261130.json'));
+ const time=Date.parse(f.capturedAt)+1000,at=new Date(time+86400000).toISOString(),feed={raw:f.data,checkedAt:f.capturedAt};
+ for(const [team,id] of [['11',1642277],['29',1641744]]){
+  const run=registry=>source.nbaInjuriesForTeam(feed,team,2027,at,f.rosters[team],snapshot.players,time,registry);
+  assert.ok(run(identities).has(id));
+  for(const change of [r=>delete r.identityReview,r=>r.identityReview.sourceId='999',r=>r.identityReview.games=r.identityReview.games.slice(0,2),r=>r.identityReview.games[0].nba.playerId='999',r=>r.identityReview.nbaBirthDate='2000-01-01']){const registry=structuredClone(identities);change(registry[id]);assert.throws(()=>run(registry));}
+ }
+});
 const base={status:'ready',capturedAt:new Date(now).toISOString(),homeForm:{games:20},awayForm:{games:20},expected:{home:110,away:110,total:220,margin:0},probabilities:{home:.5,away:.5},model:'nba-efficiency-monte-carlo-v2',weightsKey:'0.20000000,0.20000000,0.20000000,0.20000000,0.20000000'};
 const game={id:'test-only-gsw-sac',home:nba.nbaTeam('9'),away:nba.nbaTeam('23'),phase:2,season:2027,state:'scheduled',timeConfirmed:true,neutral:false,start};
 const replay={...snapshot,capturedAt:new Date(now-1000).toISOString()};

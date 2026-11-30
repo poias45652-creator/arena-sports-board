@@ -1,0 +1,568 @@
+{
+  "source": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries",
+  "capturedAt": "2026-11-30T18:10:55.840Z",
+  "data": {
+    "timestamp": "2026-11-30T18:10:53Z",
+    "status": "success",
+    "season": {
+      "year": 2027,
+      "type": 2,
+      "name": "Regular Season",
+      "displayName": "2026-27"
+    },
+    "injuries": [
+      {
+        "id": "11",
+        "injuries": [
+          {
+            "date": "2026-11-29T04:44Z",
+            "status": "Day-To-Day",
+            "details": {
+              "fantasyStatus": {
+                "description": "GTD",
+                "abbreviation": "GTD"
+              },
+              "type": "Personal",
+              "location": "Other",
+              "returnDate": "2026-12-01"
+            },
+            "athlete": {
+              "displayName": "Quenton Jackson",
+              "team": {
+                "id": "11"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/4592829/quenton-jackson",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          },
+          {
+            "date": "2026-11-28T22:22Z",
+            "status": "Out",
+            "details": {
+              "fantasyStatus": {
+                "description": "OUT",
+                "abbreviation": "OUT"
+              },
+              "type": "Knee",
+              "location": "Leg",
+              "detail": "Surgery",
+              "side": "Right",
+              "returnDate": "2026-12-13"
+            },
+            "athlete": {
+              "displayName": "Johnny Furphy",
+              "team": {
+                "id": "11"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/5157066/johnny-furphy",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          },
+          {
+            "date": "2026-11-28T15:24Z",
+            "status": "Out",
+            "details": {
+              "fantasyStatus": {
+                "description": "OUT",
+                "abbreviation": "OUT"
+              },
+              "type": "Hamstring",
+              "location": "Leg",
+              "detail": "Strain",
+              "side": "Left",
+              "returnDate": "2026-12-13"
+            },
+            "athlete": {
+              "displayName": "Tyrese Haliburton",
+              "team": {
+                "id": "11"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/4396993/tyrese-haliburton",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          },
+          {
+            "date": "2026-10-28T21:41Z",
+            "status": "Out",
+            "details": {
+              "fantasyStatus": {
+                "description": "OUT",
+                "abbreviation": "OUT"
+              },
+              "type": "Knee",
+              "location": "Leg",
+              "side": "Left",
+              "returnDate": "2027-01-02"
+            },
+            "athlete": {
+              "displayName": "Ben Sheppard",
+              "team": {
+                "id": "11"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/4433076/ben-sheppard",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "29",
+        "injuries": [
+          {
+            "date": "2026-11-30T13:13Z",
+            "status": "Day-To-Day",
+            "details": {
+              "fantasyStatus": {
+                "description": "GTD",
+                "abbreviation": "GTD"
+              },
+              "type": "Ankle",
+              "location": "Leg",
+              "detail": "Soreness",
+              "side": "Left",
+              "returnDate": "2026-12-01"
+            },
+            "athlete": {
+              "displayName": "Zach Edey",
+              "team": {
+                "id": "29"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/4600663/zach-edey",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          },
+          {
+            "date": "2026-11-24T23:04Z",
+            "status": "Out",
+            "details": {
+              "fantasyStatus": {
+                "description": "OUT",
+                "abbreviation": "OUT"
+              },
+              "type": "Back",
+              "location": "Torso",
+              "detail": "Soreness",
+              "returnDate": "2026-12-12"
+            },
+            "athlete": {
+              "displayName": "Scotty Pippen Jr.",
+              "team": {
+                "id": "29"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/4431785/scotty-pippen-jr",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          },
+          {
+            "date": "2026-11-23T23:07Z",
+            "status": "Out",
+            "details": {
+              "fantasyStatus": {
+                "description": "OUT",
+                "abbreviation": "OUT"
+              },
+              "type": "Ankle",
+              "location": "Leg",
+              "detail": "Sprain",
+              "side": "Right",
+              "returnDate": "2026-12-21"
+            },
+            "athlete": {
+              "displayName": "Cameron Boozer",
+              "team": {
+                "id": "29"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/5041935/cameron-boozer",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          },
+          {
+            "date": "2026-11-23T04:04Z",
+            "status": "Out",
+            "details": {
+              "fantasyStatus": {
+                "description": "OUT",
+                "abbreviation": "OUT"
+              },
+              "type": "Calf",
+              "location": "Leg",
+              "detail": "Not Specified",
+              "side": "Left",
+              "returnDate": "2026-12-12"
+            },
+            "athlete": {
+              "displayName": "Jerami Grant",
+              "team": {
+                "id": "29"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/2991070/jerami-grant",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          },
+          {
+            "date": "2026-11-17T23:18Z",
+            "status": "Out",
+            "details": {
+              "fantasyStatus": {
+                "description": "OUT",
+                "abbreviation": "OUT"
+              },
+              "type": "Foot",
+              "location": "Leg",
+              "detail": "Surgery",
+              "side": "Left",
+              "returnDate": "2027-01-18"
+            },
+            "athlete": {
+              "displayName": "GG Jackson",
+              "team": {
+                "id": "29"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/5105550/gg-jackson",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          },
+          {
+            "date": "2026-11-07T17:24Z",
+            "status": "Out",
+            "details": {
+              "fantasyStatus": {
+                "description": "OUT",
+                "abbreviation": "OUT"
+              },
+              "type": "Knee",
+              "location": "Leg",
+              "detail": "Surgery",
+              "side": "Right",
+              "returnDate": "2027-01-18"
+            },
+            "athlete": {
+              "displayName": "Richie Saunders",
+              "team": {
+                "id": "29"
+              },
+              "links": [
+                {
+                  "language": "en-US",
+                  "rel": [
+                    "playercard",
+                    "desktop",
+                    "athlete"
+                  ],
+                  "href": "https://www.espn.com/nba/player/_/id/5105462/richie-saunders",
+                  "text": "Player Card",
+                  "shortText": "Player Card",
+                  "isExternal": false,
+                  "isPremium": false
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "rosters": {
+    "11": [
+      {
+        "id": 1630169,
+        "name": "Tyrese Haliburton",
+        "birthDate": "2000-02-29"
+      },
+      {
+        "id": 1630167,
+        "name": "Obi Toppin",
+        "birthDate": "1998-03-04"
+      },
+      {
+        "id": 1629614,
+        "name": "Andrew Nembhard",
+        "birthDate": "2000-01-16"
+      },
+      {
+        "id": 1643552,
+        "name": "Braden Smith",
+        "birthDate": "2003-07-25"
+      },
+      {
+        "id": 1641716,
+        "name": "Jarace Walker",
+        "birthDate": "2003-09-04"
+      },
+      {
+        "id": 204456,
+        "name": "T.J. McConnell",
+        "birthDate": "1992-03-25"
+      },
+      {
+        "id": 1626162,
+        "name": "Kelly Oubre Jr.",
+        "birthDate": "1995-12-09"
+      },
+      {
+        "id": 1642277,
+        "name": "Johnny Furphy",
+        "birthDate": "2004-12-08"
+      },
+      {
+        "id": 1641771,
+        "name": "Jalen Slawson",
+        "birthDate": "1999-10-22"
+      },
+      {
+        "id": 1626204,
+        "name": "Larry Nance Jr.",
+        "birthDate": "1993-01-01"
+      },
+      {
+        "id": 1630174,
+        "name": "Aaron Nesmith",
+        "birthDate": "1999-10-16"
+      },
+      {
+        "id": 1641738,
+        "name": "Kobe Brown",
+        "birthDate": "2000-01-01"
+      },
+      {
+        "id": 1641767,
+        "name": "Ben Sheppard",
+        "birthDate": "2001-07-16"
+      },
+      {
+        "id": 1631245,
+        "name": "Quenton Jackson",
+        "birthDate": "1998-09-15"
+      },
+      {
+        "id": 1630643,
+        "name": "Jay Huff",
+        "birthDate": "1997-08-25"
+      },
+      {
+        "id": 1627826,
+        "name": "Ivica Zubac",
+        "birthDate": "1997-03-18"
+      },
+      {
+        "id": 1627783,
+        "name": "Pascal Siakam",
+        "birthDate": "1994-04-02"
+      }
+    ],
+    "29": [
+      {
+        "id": 1643133,
+        "name": "Lawson Lovering",
+        "birthDate": "2003-05-09"
+      },
+      {
+        "id": 1642377,
+        "name": "Jaylen Wells",
+        "birthDate": "2003-08-26"
+      },
+      {
+        "id": 1630590,
+        "name": "Scotty Pippen Jr.",
+        "birthDate": "2000-11-10"
+      },
+      {
+        "id": 1629660,
+        "name": "Ty Jerome",
+        "birthDate": "1997-07-08"
+      },
+      {
+        "id": 203924,
+        "name": "Jerami Grant",
+        "birthDate": "1994-03-12"
+      },
+      {
+        "id": 1643563,
+        "name": "Richie Saunders",
+        "birthDate": "2001-09-19"
+      },
+      {
+        "id": 1642914,
+        "name": "Javon Small",
+        "birthDate": "2002-12-19"
+      },
+      {
+        "id": 1641744,
+        "name": "Zach Edey",
+        "birthDate": "2002-05-14"
+      },
+      {
+        "id": 1631200,
+        "name": "Kris Murray",
+        "birthDate": "2000-08-19"
+      },
+      {
+        "id": 1641765,
+        "name": "Olivier-Maxence Prosper",
+        "birthDate": "2002-07-03"
+      },
+      {
+        "id": 1642942,
+        "name": "Jahmai Mashack",
+        "birthDate": "2002-11-10"
+      },
+      {
+        "id": 1641707,
+        "name": "Taylor Hendricks",
+        "birthDate": "2003-11-22"
+      },
+      {
+        "id": 1642907,
+        "name": "Cedric Coward",
+        "birthDate": "2003-09-11"
+      },
+      {
+        "id": 1642285,
+        "name": "Cam Spencer",
+        "birthDate": "2000-04-06"
+      },
+      {
+        "id": 1643409,
+        "name": "Cameron Boozer",
+        "birthDate": "2007-07-18"
+      },
+      {
+        "id": 1630191,
+        "name": "Isaiah Stewart",
+        "birthDate": "2001-05-22"
+      },
+      {
+        "id": 1643510,
+        "name": "Karim López",
+        "birthDate": "2007-04-12"
+      },
+      {
+        "id": 1642366,
+        "name": "Quinten Post",
+        "birthDate": "2000-03-21"
+      },
+      {
+        "id": 1641713,
+        "name": "GG Jackson",
+        "birthDate": "2004-12-17"
+      }
+    ]
+  }
+}

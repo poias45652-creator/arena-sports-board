@@ -4,6 +4,7 @@ on:
     paths:
       - 'tests/nba-injury-impact.test.mjs'
       - 'tests/fixtures/player-strength/nba-injuries-20261130.json'
+      - 'tests/fixtures/player-strength/nba-reviewed-injuries-20261130.json'
       - 'scripts/nba-player-strength.py'
       - 'scripts/nba-player-identities.py'
       - 'scripts/nba-player-history.py'
@@ -30,6 +31,7 @@ on:
     paths:
       - 'tests/nba-injury-impact.test.mjs'
       - 'tests/fixtures/player-strength/nba-injuries-20261130.json'
+      - 'tests/fixtures/player-strength/nba-reviewed-injuries-20261130.json'
       - 'scripts/nba-player-strength.py'
       - 'scripts/nba-player-identities.py'
       - 'scripts/nba-player-history.py'
