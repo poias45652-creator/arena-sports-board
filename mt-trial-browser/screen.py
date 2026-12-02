@@ -23,11 +23,73 @@ ROOM = re.compile(r"BAV(?:0[1235](?:_LIVE)?|03A(?:_LIVE)?|0[6789]|10)")
 html = Path(__file__).with_name("player.html").read_text()
 sessions = {}
 lock = asyncio.Lock()
-browser = None
 key = staging.SCREEN_KEY if delegate.IS_SPARE else os.environ.get("MT_SCREEN_KEY", "")
 origin = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
 site = "https://arena-sports-board.onrender.com"
 brand = "https://xingzhun-sports-home.poias45652.chatgpt.site"
+
+
+class BrowserRuntime:
+    startup_timeout = 25
+
+    def __init__(self):
+        self.manager = None
+        self.instance = None
+        self.startup = None
+
+    @property
+    def ready(self):
+        return self.instance is not None and self.instance.is_connected()
+
+    def warm(self):
+        if self.startup is None or (self.startup.done() and not self.ready):
+            self.startup = asyncio.create_task(self._launch())
+        return self.startup
+
+    async def _release(self):
+        instance, self.instance = self.instance, None
+        manager, self.manager = self.manager, None
+        try:
+            if instance is not None and instance.is_connected():
+                await instance.close()
+        finally:
+            if manager is not None:
+                await manager.__aexit__(None, None, None)
+
+    async def _launch(self):
+        try:
+            async with asyncio.timeout(self.startup_timeout):
+                await self._release()
+                self.manager = async_playwright()
+                driver = await self.manager.start()
+                self.instance = await driver.chromium.launch(
+                    executable_path="/usr/bin/chromium", headless=True,
+                    env={"HOME":os.environ["HOME"],"PATH":"/usr/bin:/bin","LANG":"C.UTF-8"},
+                    args=["--disable-dev-shm-usage","--autoplay-policy=no-user-gesture-required","--enable-unsafe-swiftshader"])
+        except Exception as exc:
+            print("[MT screen] browser startup failed:", type(exc).__name__, flush=True)
+            await self._release()
+
+    async def new_context(self, **options):
+        # One cancelled HTTP request must not cancel startup for other visitors.
+        try:
+            async with asyncio.timeout(self.startup_timeout):
+                await asyncio.shield(self.warm())
+        except TimeoutError:
+            raise web.HTTPServiceUnavailable(text="browser_not_ready") from None
+        if not self.ready:
+            raise web.HTTPServiceUnavailable(text="browser_not_ready")
+        return await self.instance.new_context(**options)
+
+    async def close(self):
+        if self.startup is not None:
+            self.startup.cancel()
+            await asyncio.gather(self.startup, return_exceptions=True)
+            self.startup = None
+        await self._release()
+
+
+browser = BrowserRuntime()
 
 
 def same_ip(value):
@@ -88,6 +150,9 @@ async def start_session(request):
             if session.end <= time.monotonic():
                 raise web.HTTPGone()
         return web.json_response({"id":session.id})
+    except web.HTTPServiceUnavailable:
+        await session.close()
+        raise
     except web.HTTPException:
         raise
     except Exception as exc:
@@ -259,23 +324,19 @@ async def live(request):
 
 
 async def lifecycle(app):
-    global browser
     if len(key)<32: raise RuntimeError("missing relay authentication")
-    async with async_playwright() as pw:
-        browser=await pw.chromium.launch(executable_path="/usr/bin/chromium",headless=True,
-            env={"HOME":os.environ["HOME"],"PATH":"/usr/bin:/bin","LANG":"C.UTF-8"},
-            args=["--disable-dev-shm-usage","--autoplay-policy=no-user-gesture-required","--enable-unsafe-swiftshader"])
-        async def cleanup():
-            while True:
-                await asyncio.sleep(.25)
-                await asyncio.gather(*(s.close() for s in list(sessions.values()) if s.end<=time.monotonic()),return_exceptions=True)
-        task=asyncio.create_task(cleanup())
-        try: yield
-        finally:
-            task.cancel()
-            await asyncio.gather(task,return_exceptions=True)
-            await asyncio.gather(*(s.close() for s in list(sessions.values())),return_exceptions=True)
-            await browser.close()
+    browser.warm()
+    async def cleanup():
+        while True:
+            await asyncio.sleep(.25)
+            await asyncio.gather(*(s.close() for s in list(sessions.values()) if s.end<=time.monotonic()),return_exceptions=True)
+    task=asyncio.create_task(cleanup())
+    try: yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task,return_exceptions=True)
+        await asyncio.gather(*(s.close() for s in list(sessions.values())),return_exceptions=True)
+        await browser.close()
 
 
 app=web.Application(client_max_size=8192)
@@ -288,7 +349,7 @@ staging.install(app, Screen, sessions, same_ip, allowed)
 app.on_response_prepare.append(response_headers)
 app.cleanup_ctx.append(lifecycle)
 async def health(request):
-    return web.json_response({"ready":bool(browser and browser.is_connected()),"trialProtocol":2})
+    return web.json_response({"ready":browser.ready,"trialProtocol":2})
 if delegate.IS_SPARE:
     from spare_site import install
     install(app)

@@ -265,6 +265,8 @@ def install(app, Screen, sessions, same_ip, allowed):
             except Exception as exc:
                 detail = str(exc)
                 reason = detail if re.fullmatch(r"(?:provider_http_\d{3}|provider_region_restricted|ofa_(?:login|grant)_422|ofa_http_\d{3}|ofa_refused|ofa_login|ofa_no_grant|trial_shell_unavailable|mt_disconnected)", detail) else "table_not_ready"
+                if isinstance(exc, web.HTTPServiceUnavailable) and exc.text == "browser_not_ready":
+                    reason = "browser_not_ready"
                 if reason == "table_not_ready" and trial.stage == "trial shell": reason = "trial_shell_unavailable"
                 print("[MT trial]", reason, "at", trial.stage, type(exc).__name__, flush=True)
                 await trial.close()
