@@ -225,10 +225,22 @@ export function createTzMobileBookmarkController(options:Options){
       if(target.stage!=='awaiting-armed')return;
       target.stage='armed';clear(handshakeTimer);handshakeTimer=undefined;update('waiting','書籤已就緒，請在 TZ 完成人機驗證與登入。');return;
     }
-    if(data.type!=='login'||target.stage!=='armed'||target.tokenAccepted)return;
+    if(data.type!=='login')return;
+    if(target.tokenAccepted){
+      // A foreground bookmark may retry while this background owner is busy.
+      // Acknowledge only this already-bound attempt; never submit it twice or
+      // confuse transport receipt with server verification.
+      const valid=validToken(data.token);data.token=undefined;
+      if(valid)try{post(target,'result',{attemptId:session.attemptId,status:'received'});}catch{}
+      return;
+    }
+    if(target.stage!=='armed')return;
     if(!validToken(data.token)){void cancel('書籤傳回的登入資料無效，請重新開始。');return;}
-    target.tokenAccepted=true;target.stage='submitting';clear(windowTimer);clear(handshakeTimer);update('submitting','正在由星準核實本次 TZ 登入…');
-    let token:string|undefined=data.token;data.token=undefined;void submitToken(target,token,version);token=undefined;
+    target.tokenAccepted=true;target.stage='submitting';clear(windowTimer);clear(handshakeTimer);
+    let token:string|undefined=data.token;data.token=undefined;
+    try{post(target,'result',{attemptId:session.attemptId,status:'received'});}catch{}
+    update('submitting','正在由星準核實本次 TZ 登入…');
+    void submitToken(target,token,version);token=undefined;
   }
   function start(){
     if(!supported||!validSession||!live()||phase!=='ready')return;

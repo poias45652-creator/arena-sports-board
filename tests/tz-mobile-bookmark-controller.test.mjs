@@ -31,7 +31,7 @@ class Surface{
   set innerHTML(value){throw Error('HTML insertion forbidden');}
 }
 
-function fixture(t,{session={},ttl=180000,onRequest,onComplete,onState,popupBlocked=false,navigationThrows=false,replaceThrows=false,origin=APP,useWindowFetch=false,holdSignedIn=false,dropReturning=false,returnTaskMessages=false}={}){
+function fixture(t,{session={},ttl=180000,onRequest,onComplete,onState,popupBlocked=false,navigationThrows=false,replaceThrows=false,origin=APP,useWindowFetch=false,holdSignedIn=false,dropReturning=false,returnTaskMessages=false,dropLogin=0,dropReceived=0}={}){
   t.mock.timers.enable({apis:['setTimeout','Date'],now:1800000000000});
   const errors=[],calls=[],ownerPosts=[],bookmarkPosts=[],states=[],completed=[],cancelled=[],failures=[],navigations=[],replacements=[],opens=[],order=[],heldReturns=[];
   const owner=new Surface(errors),popup=new Surface(errors),body=new Surface(errors);
@@ -47,12 +47,14 @@ function fixture(t,{session={},ttl=180000,onRequest,onComplete,onState,popupBloc
   owner.open=(...args)=>{order.push('open');opens.push(args);return popupBlocked?null:popup;};
   popup.postMessage=function(data,target){
     assert.equal(this,popup);const copy=structuredClone(data);ownerPosts.push({data:copy,target});
+    if(copy.status==='received'){order.push('post:received');if(dropReceived>0){dropReceived--;return;}}
     const deliver=()=>{if(copy.status==='signed_in')order.push('deliver:signed_in');popup.emit('message',{source:owner,origin:APP,data:structuredClone(copy)});};
     if(copy.status==='signed_in'&&holdSignedIn)heldReturns.push(deliver);
     else if(copy.status==='signed_in'&&returnTaskMessages)setImmediate(deliver);else queueMicrotask(deliver);
   };
   owner.postMessage=function(data,target){
     assert.equal(this,owner);const copy=structuredClone(data);bookmarkPosts.push({data:copy,target});
+    if(copy.type==='login'&&dropLogin>0){dropLogin--;return;}
     const deliver=()=>{if(copy.type==='returning')order.push('deliver:returning');owner.emit('message',{source:popup,origin:TZ,data:structuredClone(copy)});};
     if(copy.type==='returning'&&dropReturning)return;
     if(copy.type==='returning'&&returnTaskMessages)setImmediate(deliver);else queueMicrotask(deliver);
@@ -188,6 +190,98 @@ test('a silent no-op owner replacement cannot suppress the confirmed return noti
   assert.equal(f.completed.length,1);assert.deepEqual(f.navigations,[APP+'/platforms']);
   assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,1);
   assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='returning').length,1);assert.equal(replacements,0);
+});
+
+test('a dropped first login message is retried to the same bound owner and submitted once',async t=>{
+  const f=fixture(t,{dropLogin:1});await arm(f);f.login();await flush();
+  assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,1);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);
+  t.mock.timers.tick(1999);await flush();assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);
+  t.mock.timers.tick(1);await flush();
+  const logins=f.bookmarkPosts.filter(post=>post.data.type==='login');assert.equal(logins.length,2);
+  assert.deepEqual(logins[0],logins[1]);assert.equal(logins[1].target,APP);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/complete')).length,1);assert.equal(f.completed.length,1);
+  assert.ok(f.order.indexOf('post:received')<f.order.indexOf('/api/tz-handoff/submit'));
+  t.mock.timers.tick(10000);await flush();assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,2);
+});
+
+test('a dropped receipt permits a duplicate transport message but never a duplicate submit',async t=>{
+  let releaseSubmit;
+  const f=fixture(t,{dropReceived:1,onRequest(path){if(path.endsWith('/submit'))return new Promise(resolve=>{releaseSubmit=resolve;});}});
+  await arm(f);f.login();await flush();
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='received').length,1);assert.equal(f.completed.length,0);
+  t.mock.timers.tick(2000);await flush();
+  assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,2);
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='received').length,2);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/complete')),false);assert.equal(f.states.at(-1).phase,'submitting');
+  t.mock.timers.tick(4000);await flush();assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,2);
+  releaseSubmit(Response.json({status:'ready'}));await flush();assert.equal(f.completed.length,1);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
+});
+
+test('bound duplicate credentials are scrubbed and acknowledged without changing phase or resubmitting',async t=>{
+  let releaseSubmit;
+  const f=fixture(t,{onRequest(path){if(path.endsWith('/submit'))return new Promise(resolve=>{releaseSubmit=resolve;});}});
+  await arm(f);f.login();await flush();const first=f.bookmarkPosts.find(post=>post.data.type==='login').data;
+  const states=f.states.length,duplicate=structuredClone(first);f.inject(duplicate);assert.equal(duplicate.token,undefined);
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='received').length,2);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);assert.equal(f.states.length,states);
+  const malformed={...first,token:'not-a-jwt'};f.inject(malformed);assert.equal(malformed.token,undefined);
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='received').length,2);
+  for(const changes of [{attemptId:'e'.repeat(64)},{ownerNonce:'e'.repeat(32)},{clientNonce:'e'.repeat(32)},{extra:true}])f.inject({...first,...changes});
+  f.inject(structuredClone(first),{origin:APP});f.inject(structuredClone(first),{source:{}});
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='received').length,2);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);assert.equal(f.failures.length,0);
+  releaseSubmit(Response.json({status:'ready'}));await flush();assert.equal(f.completed.length,1);
+});
+
+test('received acknowledges transport only and cannot confirm or navigate a login',async t=>{
+  let releaseSubmit;
+  const f=fixture(t,{onRequest(path){if(path.endsWith('/submit'))return new Promise(resolve=>{releaseSubmit=resolve;});}});
+  await arm(f);f.login();await flush();
+  const receipt=f.ownerPosts.find(post=>post.data.status==='received').data;
+  assert.deepEqual(Object.keys(receipt).sort(),['attemptId','channel','clientNonce','ownerNonce','source','status','type','version']);
+  assert.equal(f.states.at(-1).phase,'submitting');assert.equal(f.completed.length,0);assert.deepEqual(f.navigations,[]);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/complete')||call.path.endsWith('/session')),false);
+  assert.match(f.body.find('xz-tz-bookmark-v1').shadow.find('status').textContent,/已收到登入結果，正在核實/);
+  releaseSubmit(Response.json({status:'failed'},{status:422}));await flush();
+  assert.equal(f.completed.length,0);assert.equal(f.calls.some(call=>call.path.endsWith('/complete')),false);
+  assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
+});
+
+test('foreign or malformed received messages cannot stop retries and a valid receipt never grants authentication',async t=>{
+  const f=fixture(t,{dropLogin:Infinity});await arm(f);f.login();await flush();
+  const first=f.bookmarkPosts.find(post=>post.data.type==='login').data;
+  const receipt={channel:first.channel,version:1,source:'owner',type:'result',clientNonce:first.clientNonce,ownerNonce:first.ownerNonce,attemptId:first.attemptId,status:'received'};
+  const send=(data,overrides={})=>f.popup.emit('message',{source:f.owner,origin:APP,data,...overrides});
+  for(const changes of [{version:2},{source:'bookmark'},{status:'unknown'},{attemptId:'e'.repeat(64)},
+    {clientNonce:'e'.repeat(32)},{ownerNonce:'e'.repeat(32)},{extra:true},{token:TOKEN}])send({...receipt,...changes});
+  send(receipt,{source:{}});send(receipt,{origin:'https://evil.test'});
+  t.mock.timers.tick(2000);await flush();assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,2);
+  send(receipt);t.mock.timers.tick(6000);await flush();
+  assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,2);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')||call.path.endsWith('/complete')),false);
+  assert.equal(f.completed.length,0);assert.deepEqual(f.navigations,[]);
+});
+
+test('unacknowledged credentials stop retrying at the original attempt deadline',async t=>{
+  const f=fixture(t,{ttl:5000,dropLogin:Infinity});await arm(f);f.login();await flush();
+  t.mock.timers.tick(2000);await flush();t.mock.timers.tick(2000);await flush();
+  assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,3);
+  t.mock.timers.tick(1000);await flush();const count=f.bookmarkPosts.filter(post=>post.data.type==='login').length;
+  t.mock.timers.tick(10000);await flush();assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,count);
+  assert.equal(f.completed.length,0);assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);
+  assert.ok(f.calls.some(call=>call.method==='DELETE'));assert.equal(f.originalObserverRestored,true);
+});
+
+test('pagehide clears an unacknowledged login and cannot retransmit it into a later document',async t=>{
+  const f=fixture(t,{dropLogin:Infinity});await arm(f);f.login();await flush();
+  f.popup.emit('pagehide');const count=f.bookmarkPosts.filter(post=>post.data.type==='login').length;
+  t.mock.timers.tick(10000);await flush();assert.equal(f.bookmarkPosts.filter(post=>post.data.type==='login').length,count);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);assert.equal(f.completed.length,0);
 });
 
 test('submit ready immediately completes and confirms the session while all polling timers remain paused',async t=>{

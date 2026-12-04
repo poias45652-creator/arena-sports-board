@@ -38,9 +38,10 @@ const params=new URLSearchParams(location.search);
 const state={phase:'',completeCalls:0,errorCalls:0,inClick:false,synchronousPopup:false,fetchCount:0,completion:null,ignoredReplaces:0,pollSkipped:0};
 window.__productionRegression=state;
 const nativeOpen=window.open.bind(window),nativeFetch=window.fetch.bind(window);
-window.open=(...args)=>{state.synchronousPopup=state.inClick&&navigator.userActivation.isActive&&state.fetchCount===0;return nativeOpen(...args);};
+window.open=(...args)=>{state.synchronousPopup=state.inClick&&navigator.userActivation.isActive&&state.fetchCount===0;const popup=nativeOpen(...args);window.__fixtureNativePopup=popup;return popup;};
 window.fetch=(...args)=>{state.fetchCount++;return nativeFetch(...args);};
 window.__fixtureOpenOther=()=>nativeOpen('${TZ}/?unrelated=1','_blank');
+window.__fixtureOpenPeer=()=>nativeOpen('${APP}/fixture-peer','_blank');
 const session={attemptId:${JSON.stringify(ATTEMPT)},pairSecret:${JSON.stringify(SECRET)},username:${JSON.stringify(USERNAME)},expiresAt:Date.now()+180000};
 // Only the ignored-replace case uses this one-to-one Window adapter. It
 // preserves real native postMessage delivery and remaps exactly the captured
@@ -85,13 +86,35 @@ function safeError(error) {
 const browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {}),
   headless: true, args: ['--no-sandbox', '--disable-background-networking', '--disable-component-update', '--disable-domain-reliability']});
 
-async function fixture({holdSubmit = false, holdSession = false, failReturn = false, blockSignedIn = false, dropReturning = false} = {}) {
+async function fixture({holdSubmit = false, holdSession = false, failReturn = false, blockSignedIn = false, dropReturning = false, dropFirstLogin = false, dropFirstReceived = false, blockReceived = false} = {}) {
   const context = await browser.newContext({serviceWorkers: 'block'}); context.setDefaultTimeout(10000);
   const state = {errors: [], blocked: [], routeErrors: [], order: [], ready: false, signedIn: false,
     loginCount: 0, submitCount: 0, completeCount: 0, cancelCount: 0, returns: 0, returnFailures: 0, pollCount:0,
     submitSeen: deferred(), submitGate: deferred(), sessionSeen: deferred(), sessionGate: deferred(), owner: null, popup: null};
   context.on('page', page => page.on('pageerror', error => state.errors.push(safeError(error))));
-  await context.addInitScript(({blockSignedIn,dropReturning,appOrigin,tzOrigin}) => {
+  await context.addInitScript(({blockSignedIn,dropReturning,dropFirstLogin,dropFirstReceived,blockReceived,appOrigin,tzOrigin}) => {
+    // Transport fault injection records counts only, never login token bodies.
+    window.__fixtureLoginDeliveries=0;window.__fixtureLoginDropped=0;
+    if(location.origin===appOrigin)window.addEventListener('message',event=>{
+      if(event.origin===tzOrigin&&event.data?.channel==='xingzhun-tz-bookmark'&&event.data.type==='login'){
+        window.__fixtureLoginDeliveries++;
+        if(dropFirstLogin&&window.__fixtureLoginDeliveries===1){window.__fixtureLoginDropped++;event.stopImmediatePropagation();}
+      }
+    });
+    window.__fixtureReceivedDeliveries=0;window.__fixtureReceivedDropped=0;window.__fixtureReceivedPassed=0;
+    window.__fixtureAllowReceived=false;
+    if(location.origin===tzOrigin)window.addEventListener('message',event=>{
+      const value=event.data,envelope=window.__fixtureEnvelope;
+      const valid=event.source===window.opener&&event.origin===appOrigin&&envelope&&value?.channel==='xingzhun-tz-bookmark'
+        &&value.version===1&&value.source==='owner'&&value.type==='result'&&value.status==='received'
+        &&value.clientNonce===envelope.clientNonce&&value.ownerNonce===envelope.ownerNonce&&value.attemptId===envelope.attemptId
+        &&Object.keys(value).sort().join(',')==='attemptId,channel,clientNonce,ownerNonce,source,status,type,version';
+      if(!valid)return;
+      window.__fixtureReceivedDeliveries++;
+      if((blockReceived&&!window.__fixtureAllowReceived)||(dropFirstReceived&&window.__fixtureReceivedDeliveries===1)){
+        window.__fixtureReceivedDropped++;event.stopImmediatePropagation();
+      }else window.__fixtureReceivedPassed++;
+    });
     if(location.origin===tzOrigin&&blockSignedIn)window.addEventListener('message',event=>{
       if(event.origin===appOrigin&&event.data?.channel==='xingzhun-tz-bookmark'&&event.data.type==='result'&&event.data.status==='signed_in'){
         window.__fixtureSignedInBlocked=true;event.stopImmediatePropagation();
@@ -110,7 +133,7 @@ async function fixture({holdSubmit = false, holdSession = false, failReturn = fa
     window.addEventListener('message',event=>{const value=event.data;if(value?.channel==='xingzhun-tz-bookmark'&&
       ['probe','hello','challenge','ready','start','armed','login','result','returning','error','cancel'].includes(value.type)&&window.__productionBookmarkTypes.length<32)
       window.__productionBookmarkTypes.push(value.type);});
-  },{blockSignedIn,dropReturning,appOrigin:APP,tzOrigin:TZ});
+  },{blockSignedIn,dropReturning,dropFirstLogin,dropFirstReceived,blockReceived,appOrigin:APP,tzOrigin:TZ});
   await context.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), method = request.method();
     const json = value => route.fulfill({status: 200, headers: url.origin === APP ? fixtureHeaders : {}, contentType: 'application/json', body: JSON.stringify(value)});
@@ -124,6 +147,7 @@ async function fixture({holdSubmit = false, holdSession = false, failReturn = fa
         }
       }
       if (url.origin === APP) {
+        if (method === 'GET' && url.pathname === '/fixture-peer')return await route.fulfill({headers:fixtureHeaders,contentType:'text/html',body:'<!doctype html><title>Offline unrelated owner peer</title>'});
         if (method === 'GET' && url.pathname === '/login') return await route.fulfill({headers: fixtureHeaders, contentType: 'text/html', body: ownerHTML});
         if (method === 'GET' && url.pathname === '/platforms') {
           if (request.frame().page() === state.popup) {
@@ -317,6 +341,57 @@ const cases=[
     try{const {owner,popup}=await startFlow(f);await syntheticLogin(popup,'fetch');
       await assertCompleted(f,owner,popup);assert.equal(f.state.returns,1);
       assert.equal((await owner.evaluate(()=>window.__productionBookmarkTypes)).includes('returning'),false);healthy(f);
+    }finally{await f.close();}
+  }],
+
+  ['the first lost bookmark login is retried without repeating the official login or HTTP submission',async()=>{
+    const f=await fixture({dropFirstLogin:true});
+    try{const {owner,popup}=await startFlow(f);await syntheticLogin(popup,'fetch');
+      await assertCompleted(f,owner,popup);
+      assert.equal(await owner.evaluate(()=>window.__fixtureLoginDropped),1);
+      assert.equal(await owner.evaluate(()=>window.__fixtureLoginDeliveries),2);
+      assert.equal(f.state.loginCount,1);assert.equal(f.state.submitCount,1);assert.equal(f.state.completeCount,1);healthy(f);
+    }finally{await f.close();}
+  }],
+  ['a lost received acknowledgement retries delivery while one HTTP verification remains in flight',async()=>{
+    const f=await fixture({dropFirstReceived:true,holdSubmit:true});
+    try{const {owner,popup}=await startFlow(f);await syntheticLogin(popup,'fetch');
+      await bounded(f.state.submitSeen.promise,'The first normal login was not submitted');
+      await owner.waitForFunction(()=>window.__fixtureLoginDeliveries>=2);
+      await popup.waitForFunction(()=>window.__fixtureReceivedPassed>=1);
+      assert.equal(f.state.submitCount,1);assert.equal(f.state.completeCount,0);assert.equal(f.state.signedIn,false);
+      assert.equal(await owner.evaluate(()=>window.__productionRegression.completeCalls),0);
+      assert.equal(await popup.evaluate(()=>window.__fixtureReceivedDropped),1);
+      f.state.submitGate.resolve();await assertCompleted(f,owner,popup);
+      assert.equal(f.state.loginCount,1);assert.equal(f.state.submitCount,1);healthy(f);
+    }finally{await f.close();}
+  }],
+  ['malformed and foreign received acknowledgements neither stop retry nor verify a login',async()=>{
+    const f=await fixture({blockReceived:true,holdSubmit:true});
+    try{const {owner,popup}=await startFlow(f);const envelope=await popup.evaluate(()=>window.__fixtureEnvelope);
+      const peerCreated=owner.waitForEvent('popup');await owner.evaluate(()=>{window.__fixtureOpenPeer();});const peer=await peerCreated;await peer.waitForURL(APP+'/fixture-peer');
+      await syntheticLogin(popup,'fetch');await bounded(f.state.submitSeen.promise,'The first normal login was not submitted');
+      await popup.waitForFunction(()=>window.__fixtureReceivedDropped===1);
+      const receipt={...envelope,source:'owner',type:'result',status:'received'};
+      await owner.evaluate(({receipt,origin})=>{
+        for(const fields of [{ownerNonce:'f'.repeat(32)},{clientNonce:'e'.repeat(32)},{attemptId:'d'.repeat(64)},{unexpected:true}])
+          window.__fixtureNativePopup.postMessage({...receipt,...fields},origin);
+      },{receipt,origin:TZ});
+      // Same owner origin but a genuinely different native source window.
+      await peer.evaluate(({receipt,origin})=>window.opener.__fixtureNativePopup.postMessage(receipt,origin),{receipt,origin:TZ});
+      // Correct envelope from the wrong origin is rejected as well.
+      await popup.evaluate(receipt=>window.postMessage(receipt,location.origin),receipt);
+      await owner.waitForFunction(()=>window.__fixtureLoginDeliveries>=2);
+      assert.equal(f.state.submitCount,1);assert.equal(f.state.completeCount,0);assert.equal(f.state.signedIn,false);
+      assert.equal(await owner.evaluate(()=>window.__productionRegression.completeCalls),0);
+      assert.equal(await owner.evaluate(()=>window.__productionRegression.phase),'submitting');
+      await popup.evaluate(()=>{window.__fixtureAllowReceived=true;});
+      await popup.waitForFunction(()=>window.__fixtureReceivedPassed>=1);
+      const receivedCount=await owner.evaluate(()=>window.__fixtureLoginDeliveries);
+      await new Promise(resolve=>setTimeout(resolve,2200));
+      assert.equal(await owner.evaluate(()=>window.__fixtureLoginDeliveries),receivedCount,'Delivery continued after a valid receipt');
+      assert.equal(f.state.completeCount,0,'Receipt must not authenticate the user');
+      f.state.submitGate.resolve();await assertCompleted(f,owner,popup);assert.equal(f.state.submitCount,1);healthy(f);
     }finally{await f.close();}
   }],
 
