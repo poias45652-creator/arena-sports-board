@@ -31,14 +31,18 @@
 
 同一診斷記錄到本服務攔截 `fonts.googleapis.com` 的 stylesheet、`static.cloudflareinsights.com` 的 script、兩個公共 R2 hostname 的 fetch，以及 `brunhild.challenges.cloudflare.com` 的 fetch。未取得兩個 R2 請求的用途證據；Cloudflare 官方亦說明部分 challenge 子網域請求失敗可能是正常且不致阻擋驗證。因此沒有把這些攔截直接判為根因，也沒有擴大來源白名單。既有正式會員與授權沒有變更。
 
-後續核對 [Cloudflare Turnstile changelog](https://developers.cloudflare.com/turnstile/changelog/) 的 **2026-07-22** 公告，官方明確要求網路白名單同時加入 `hagen.challenges.cloudflare.com` 與 `brunhild.challenges.cloudflare.com`。因此確認本服務只允許 apex 的設定不完整，已補上這兩個精確資源 hostname；主頁仍只能停留 TZ 原站，不放行任意子網域或未核實的 R2 來源。這是修正官方資源載入相容性，並未修改指紋、UA、代理或驗證結果；修正是否足以通過人機驗證仍待實測。
+後續核對 [Cloudflare Turnstile changelog](https://developers.cloudflare.com/turnstile/changelog/) 的 **2026-07-22** 公告，官方明確要求網路白名單同時加入 `hagen.challenges.cloudflare.com` 與 `brunhild.challenges.cloudflare.com`。因此確認本服務只允許 apex 的設定不完整，已補上這兩個精確資源 hostname；主頁仍只能停留 TZ 原站，不放行任意子網域或未核實的 R2 來源。這是修正官方資源載入相容性，並未修改指紋、UA、代理或驗證結果。
+
+修補後唯一一次測試於台灣時間 **20:31:48** 開始，原定 180 秒期限為 **20:34:48**。第 16、31、47、68 秒取樣皆為 `pending`、官方主頁 HTTP 200、未收到 Cloudflare 錯誤碼；上述兩個精確 hostname 未再出現在攔截清單。第 84 秒狀態請求回傳 502，第 100 秒回傳 404，視窗關閉前的最後畫面仍顯示「正在驗證」。沒有錯誤碼不代表驗證通過。
+
+Render 事件 `evt-dc9b62ks728c7394rlhg` 確認 instance `srv-dc9a9aeq1p3s73d07gj0-wf9zn` 在 **20:33:14.461289**（UTC 12:33:14.461289）發生 `server_failed`，原因為 `oomKilled.memoryLimit=512Mi`；20:33:25.599384 恢復 `server_available`。此次中止早於原定期限，並非正常 180 秒到期。工作階段僅存於程序記憶體，服務重啟後即遺失，符合稍後查詢 404 的結果。精確來源漏項已修正，但這次受 OOM 中斷的測試仍未證實人機驗證、正式 TZ 登入或接回星準成功。
 
 正式星準尚未啟用此流程；需完成真人驗證與登入驗收。一般瀏覽器中的官方頁驗證成功，不等於 Render 環境亦可成功。
 
-目前阻擋項是第三方驗證未完成，並非等待正式部署批准。後續需 TZ 提供支援的第三方登入／身分交換方式（官方 API 或帶簽章的登入回傳），或由 TZ 協助確認此部署環境的人機驗證問題。僅在另一分頁登入官方網站，無法作為星準可驗證的登入證明。
+目前已確認 512 MiB 環境會發生 OOM，且第三方驗證仍未完成；不能將修補後的中斷判為 Cloudflare 拒絕，也不能宣稱已修好登入。正式流程保持停用；後續須先處理已確認的記憶體限制，再完成真人驗證與登入驗收。若仍有驗證問題，需由 TZ 協助確認此部署環境或提供支援的身分交換方式。僅在另一分頁登入官方網站，無法作為星準可驗證的登入證明。
 
 ## 測試
 
 `npm run test:accounts` 涵蓋既有會員流程、新登入交換合約及前端競態；`npm run test:render` 驗證部署與安全驗證設定。獨立服務執行 `python -m unittest -v test_server.py`。所有自動測試使用合成來源回應，不代表第三方實際接受登入。
 
-此版本會員相關測試 142 項、獨立服務測試 19 項、Next 正式建置及 TypeScript 檢查均通過；修正新增功能旗標預期值後，Render Turnstile 測試 7 項通過。PR #273 的程式版本 `1ac5ee7b`，Arena Render 與 International repair CI 已通過，其餘兩項依條件略過。完整的第三方真實登入驗收仍未通過。
+此版本會員相關測試 142 項、獨立服務測試 20 項、Next 正式建置及 TypeScript 檢查均通過；修正新增功能旗標預期值後，Render Turnstile 測試 7 項通過。PR #273 的程式版本 `1ac5ee7b`，Arena Render 與 International repair CI 已通過，其餘兩項依條件略過。完整的第三方真實登入驗收仍未通過。
