@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>星準｜書籤登入測試</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/bookmark.css">
+  <script type="module" src="/bookmark-client.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="brand" href="/bookmark" aria-label="星準書籤登入測試首頁">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="25"></circle><path d="M32 3 38 26 61 32 38 38 32 61 26 38 3 32 26 26Z"></path></svg>
+        <span>星準<span class="brand-subtitle">TZ 登入測試</span></span>
+      </a>
+      <span class="test-badge"><span aria-hidden="true"></span>Chrome 書籤測試版</span>
+    </header>
+    <main>
+      <div class="intro">
+        <p class="eyebrow">先試免安裝方式</p>
+        <h1>存一個書籤，<br>試著接回星準。</h1>
+        <p class="intro-copy">人機驗證與密碼都在 TZ 官方頁面完成。<br>此獨立測試站不變更正式網站的會員與權限。</p>
+      </div>
+      <div class="workspace">
+        <section class="panel install-panel" aria-labelledby="bookmark-title">
+          <div class="section-label"><span>01</span><p>只需設定一次</p></div>
+          <h2 id="bookmark-title">把按鈕拖到書籤列</h2>
+          <p class="muted">在電腦 Chrome 顯示書籤列，再把下方按鈕拖上去。</p>
+          <a id="bookmark-link" class="button button-outline bookmark-link" draggable="true" aria-disabled="true">星準 TZ 登入 <span aria-hidden="true">↗</span></a>
+          <p id="bookmark-hint" class="small-note" role="status" aria-live="polite">正在準備書籤…</p>
+          <ol class="install-steps">
+            <li>顯示書籤列：Windows 按 Ctrl＋Shift＋B；Mac 按 ⌘＋Shift＋B。</li>
+            <li>將「星準 TZ 登入」拖到書籤列，接著按右側「開啟 TZ 並登入」。</li>
+            <li>到了 TZ 頁面，先點書籤，再完成人機驗證與登入。</li>
+          </ol>
+          <p class="small-note">這是待實測的免安裝入口。若瀏覽器或網站阻止書籤運作，可改用原本的 Chrome 助手。</p>
+          <a class="fallback-link" href="/login">改用 Chrome 助手 →</a>
+        </section>
+        <section class="panel login-panel" aria-labelledby="login-title">
+          <div class="section-label"><span>02</span><p>本人驗證</p></div>
+          <h2 id="login-title">開始書籤登入測試</h2>
+          <div class="account-box"><span class="field-label">本次測試帳號</span><strong id="test-account">正在讀取…</strong><span class="account-note">由測試站指定，無須在此輸入密碼</span></div>
+          <p id="status-line" class="status-line" role="status" aria-live="polite">正在讀取測試設定…</p>
+          <p id="error-message" class="error-message" role="alert" hidden></p>
+          <button id="bookmark-start" class="button button-primary" type="button" disabled>開啟 TZ 並登入 <span aria-hidden="true">→</span></button>
+          <div id="pair-panel" class="pair-panel" hidden>
+            <div class="pair-heading"><h3>請保留此分頁</h3><span class="time-badge">三分鐘內有效</span></div>
+            <ol class="handoff-steps">
+              <li>在剛開啟的 TZ 分頁點「星準 TZ 登入」書籤。</li>
+              <li>看到書籤已準備後，完成人機驗證與帳號登入。</li>
+              <li>返回此分頁，查看登入核實結果。</li>
+            </ol>
+            <p class="small-note">若 TZ 已直接進入首頁，請先在 TZ 登出，再重新開始這次測試。重新整理 TZ 頁面後，也須重新開始。</p>
+            <button id="cancel-button" class="cancel-button" type="button">取消本次登入</button>
+          </div>
+          <div id="success-panel" class="success-panel" hidden>
+            <span class="success-check" aria-hidden="true">✓</span><h3>測試登入完成</h3>
+            <dl><div><dt>帳號</dt><dd id="success-username"></dd></div><div><dt>會員 ID</dt><dd id="success-member-id"></dd></div></dl>
+            <p>已確認 TZ 會員身分並建立測試登入。正式站的會員與權限維持原狀。</p>
+            <button id="logout-button" class="button button-outline" type="button">登出測試，重新測一次</button>
+          </div>
+          <a class="fallback-link" href="/login">書籤未成功？改用 Chrome 助手 →</a>
+        </section>
+      </div>
+    </main>
+    <footer class="site-footer"><span>星準 · 本人登入交接測試</span><span>完成測試不代表正式站已上線</span></footer>
+  </div>
+</body>
+</html>

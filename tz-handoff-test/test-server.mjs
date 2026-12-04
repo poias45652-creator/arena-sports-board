@@ -54,10 +54,16 @@ test('test logout revokes only the presented test session and independently clea
 
 test('only allowlisted static pages load with self-hosted scripts and strict CSP',async t=>{
  const f=await fixture(t);
- for(const path of ['/','/login','/success']){
+ for(const path of ['/','/login','/success','/bookmark']){
   const response=await f.request(path);assert.equal(response.status,200);assert.match(response.headers['content-type'],/text\/html/);
   assert.match(response.headers['content-security-policy'],/script-src 'self'/);assert.match(response.headers['content-security-policy'],/frame-ancestors 'none'/);
  }
  assert.equal((await f.request('/client.js')).status,200);assert.equal((await f.request('/styles.css')).status,200);
+ assert.equal((await f.request('/bookmark.css')).status,200);
+ for(const path of ['/bookmark-client.js','/bookmarklet-data.js']){
+  const response=await f.request(path);assert.equal(response.status,200);assert.match(response.headers['content-type'],/text\/javascript/);
+  assert.match(response.headers['content-security-policy'],/script-src 'self'/);
+  assert.doesNotMatch(response.headers['content-security-policy'],/unsafe-inline|unsafe-eval/);
+ }
  for(const path of ['/server.ts','/README.md','/api/admin/accounts','/../server.ts'])assert.equal((await f.request(path)).status,404);
 });

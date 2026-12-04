@@ -189,6 +189,10 @@ export function createTestApp(config:TestConfig,{fetcher=fetch,assetRoot=new URL
   }
   const staticFiles:Record<string,[string,string]>={
    '/':['index.html','text/html; charset=utf-8'],'/login':['index.html','text/html; charset=utf-8'],'/success':['index.html','text/html; charset=utf-8'],
+   '/bookmark':['bookmark.html','text/html; charset=utf-8'],
+   '/bookmark-client.js':['bookmark-client.js','text/javascript; charset=utf-8'],
+   '/bookmarklet-data.js':['bookmarklet-data.js','text/javascript; charset=utf-8'],
+   '/bookmark.css':['bookmark.css','text/css; charset=utf-8'],
    '/client.js':['client.js','text/javascript; charset=utf-8'],'/styles.css':['styles.css','text/css; charset=utf-8'],
    '/tz-login-helper-test.zip':['tz-login-helper-test.zip','application/zip']
   };

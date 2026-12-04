@@ -1,0 +1,121 @@
+const TZ_ORIGIN = 'https://www.tz6868.com';
+const OWNER_ORIGIN = 'https://xingzhun-tz-handoff-test.onrender.com';
+const CHANNEL = 'xingzhun-tz-bookmark';
+
+// A page-world controller. Its only credential transfer is the normal login
+// response sent once to the fixed, captured owner window via postMessage.
+export function createBookmarkRuntime({win, doc, observe, cancelObserve, timers = {setTimeout, clearTimeout}, now = () => Date.now()}) {
+  if (win !== win.top || win.location.origin !== TZ_ORIGIN) return null;
+  const hostId = 'xz-tz-bookmark-v1';
+  const previous = doc.getElementById(hostId);
+  if (previous && previous.getAttribute('data-state') !== 'done') return null;
+  previous?.remove();
+  const host = doc.createElement('div'); host.id = hostId; host.setAttribute('data-state', 'active');
+  const shadow = host.attachShadow({mode: 'closed'});
+  const style = doc.createElement('style');
+  style.textContent = ':host{all:initial;position:fixed;right:12px;bottom:12px;z-index:2147483647;font:15px system-ui;color:#fff}section{box-sizing:border-box;width:min(330px,calc(100vw - 24px));background:#081723;border:1px solid #d5b467;border-radius:12px;padding:16px;box-shadow:0 4px 24px #0008}h2{font-size:18px;color:#e7c478;margin:0 0 12px}p{line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}button{width:100%;margin-top:8px;padding:10px;border:0;border-radius:7px;background:#e7c478;color:#1e190d;font:600 15px system-ui}button:disabled{opacity:.5}';
+  shadow.appendChild(style);
+  const panel = doc.createElement('section'); shadow.appendChild(panel);
+  const title = doc.createElement('h2'); title.textContent = '星準書籤登入'; panel.appendChild(title);
+  const identity = doc.createElement('p'); identity.id = 'identity'; identity.textContent = '接回：' + OWNER_ORIGIN; panel.appendChild(identity);
+  const status = doc.createElement('p'); status.id = 'status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.textContent = '正在連接原星準分頁。'; panel.appendChild(status);
+  const cancel = doc.createElement('button'); cancel.id = 'cancel'; cancel.textContent = '取消這次交接'; panel.appendChild(cancel);
+  const back = doc.createElement('button'); back.id = 'back'; back.textContent = '回到原星準分頁'; panel.appendChild(back);
+  (doc.body || doc.documentElement).appendChild(host);
+
+  let ownerWindow, clientNonce, ownerNonce, context, phase = 'hello', timer, captured;
+  const noncePattern = /^[a-f0-9]{32}$/;
+  function exact(value, keys) { return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(','); }
+  function post(type, extra = {}) {
+    ownerWindow.postMessage({channel: CHANNEL, version: 1, source: 'bookmark', type, clientNonce, ...extra}, OWNER_ORIGIN);
+  }
+  function stopObservers() {
+    timers.clearTimeout(timer); timer = undefined;
+    win.removeEventListener('message', onMessage); win.removeEventListener('pagehide', onPagehide);
+    if (context) try { cancelObserve(context.attemptId); } catch {}
+    if (captured) captured.token = undefined;
+    captured = undefined;
+  }
+  function finish(code, notify = true, success = false) {
+    if (phase === 'done') return;
+    const attemptId = context?.attemptId || null;
+    phase = 'done'; stopObservers();
+    if (notify && ownerNonce) try { post('error', {ownerNonce, attemptId, code}); } catch {}
+    context = undefined; ownerNonce = undefined; clientNonce = undefined;
+    host.setAttribute('data-state', 'done'); cancel.disabled = true;
+    status.textContent = success ? '已送交星準，請回原分頁查看登入結果。'
+      : code === 'cancelled' ? '已取消這次交接。請回星準重新開始。'
+      : code === 'expired' ? '配對已過期，請回星準重新開始。'
+      : code === 'account_mismatch' ? '登入帳號與這次配對不符。請回星準重新開始。'
+      : '書籤交接未完成，請回星準改用助手 0.2.0。';
+  }
+  function schedule(ms, code) { timers.clearTimeout(timer); timer = timers.setTimeout(() => finish(code), Math.max(0, ms)); }
+  function onPagehide() {
+    // A successful token already posted to the owner is not retractable.
+    // Do not cancel the owner's verification merely because TZ navigates.
+    const sent = phase === 'sent'; finish('page_closed', !sent); host.remove();
+  }
+  async function arm(value) {
+    if (!exact(value, ['attemptId', 'username', 'expiresAt']) || typeof value.attemptId !== 'string' || !/^[a-f0-9]{64}$/.test(value.attemptId)
+      || typeof value.username !== 'string' || !value.username.trim() || value.username.length > 128 || /[\x00-\x1f\x7f]/.test(value.username)
+      || !Number.isSafeInteger(value.expiresAt) || value.expiresAt <= now() || value.expiresAt > now() + 180000) return finish('invalid_response');
+    context = {attemptId: value.attemptId, username: value.username.trim(), expiresAt: value.expiresAt}; phase = 'waiting';
+    schedule(context.expiresAt - now(), 'expired');
+    identity.textContent = '本人帳號：' + context.username + '\n接回：' + OWNER_ORIGIN;
+    try {
+      const pending = observe(context);
+      // observeOfficialLogin installs its wrapper synchronously before returning.
+      if (win.__xzOfficialLoginObserverV1?.attemptId !== context.attemptId) {
+        Promise.resolve(pending).catch(() => {}); return finish('observer_unavailable');
+      }
+      status.textContent = '已就緒。請親自在 TZ 完成人機驗證並登入。';
+      post('armed', {ownerNonce, attemptId: context.attemptId});
+      captured = await pending;
+      if (phase !== 'waiting') { if (captured) captured.token = undefined; captured = undefined; return; }
+      if (now() >= context.expiresAt) return finish('expired');
+      if (!captured?.token) {
+        const errors = ['account_mismatch', 'official_login_failed', 'observer_unavailable', 'invalid_response', 'expired', 'page_closed', 'cancelled'];
+        return finish(errors.includes(captured?.error) ? captured.error : 'invalid_response');
+      }
+      if (typeof captured.token !== 'string' || captured.token.length > 3000 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(captured.token)) return finish('invalid_response');
+      phase = 'sent'; cancel.disabled = true;
+      status.textContent = '已送回原星準分頁核實，請稍候。';
+      post('login', {ownerNonce, attemptId: context.attemptId, token: captured.token});
+      captured.token = undefined; captured = undefined;
+    } catch { finish('observer_unavailable'); }
+  }
+  function onMessage(event) {
+    if (phase === 'done' || event.source !== ownerWindow || event.origin !== OWNER_ORIGIN) return;
+    const value = event.data, base = ['channel', 'version', 'source', 'type', 'clientNonce', 'ownerNonce'];
+    if (!value || value.channel !== CHANNEL || value.version !== 1 || value.source !== 'owner'
+      || value.clientNonce !== clientNonce || typeof value.ownerNonce !== 'string' || !noncePattern.test(value.ownerNonce)) return;
+    if (value.type === 'challenge' && phase === 'hello' && exact(value, base)) {
+      ownerNonce = value.ownerNonce; phase = 'ready';
+      try { post('ready', {ownerNonce}); } catch { finish('handshake_timeout', false); }
+      return;
+    }
+    if (!ownerNonce || value.ownerNonce !== ownerNonce) return;
+    if (value.type === 'start' && phase === 'ready' && exact(value, [...base, 'publicContext'])) { void arm(value.publicContext); return; }
+    if (value.type === 'cancel' && exact(value, [...base, 'attemptId']) && value.attemptId === (context?.attemptId || null)) { finish('cancelled', false); return; }
+    if (value.type === 'result' && phase === 'sent' && exact(value, [...base, 'attemptId', 'status'])
+      && value.attemptId === context?.attemptId && ['ready', 'signed_in', 'failed'].includes(value.status)) {
+      if (value.status === 'ready') { status.textContent = '星準已核實，正在完成原分頁登入。'; return; }
+      const success = value.status === 'signed_in'; finish('invalid_response', false, success);
+      if (success) {
+        status.textContent = '星準已完成登入，正在返回。';
+        try { win.location.assign(OWNER_ORIGIN + '/bookmark'); } catch { try { ownerWindow.focus(); } catch {} }
+      }
+    }
+  }
+  cancel.addEventListener('click', event => { if (event.isTrusted && phase !== 'sent') finish('cancelled'); });
+  back.addEventListener('click', event => { if (event.isTrusted) try { ownerWindow?.focus(); } catch {} });
+  try {
+    ownerWindow = win.opener;
+    if (!ownerWindow || ownerWindow === win || ownerWindow.closed) throw Error('no_owner');
+    clientNonce = [...win.crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    win.addEventListener('message', onMessage); win.addEventListener('pagehide', onPagehide);
+    schedule(45000, 'handshake_timeout');
+    post('hello');
+  } catch { finish('handshake_timeout', false); }
+  return {cancel: () => finish('cancelled')};
+}

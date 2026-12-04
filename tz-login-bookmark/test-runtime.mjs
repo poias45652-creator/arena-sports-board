@@ -1,0 +1,245 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+
+const SOURCE = await readFile(new URL('./runtime.js', import.meta.url), 'utf8');
+const TZ = 'https://www.tz6868.com';
+const OWNER = 'https://xingzhun-tz-handoff-test.onrender.com';
+const CHANNEL = 'xingzhun-tz-bookmark';
+const NOW = 1800000000000;
+const ATTEMPT = 'a'.repeat(64);
+const OWNER_NONCE = 'd'.repeat(32);
+const TOKEN = 'e30.eyJleHAiOjk5OTk5OTk5OTl9.c2ln';
+const publicContext = extra => ({attemptId: ATTEMPT, username: 'member1', expiresAt: NOW + 100000, ...extra});
+const plain = value => JSON.parse(JSON.stringify(value));
+const flush = async () => { for (let index = 0; index < 12; index++) await Promise.resolve(); };
+
+class Element {
+  constructor(tag) { this.tagName = tag; this.children = []; this.attributes = new Map(); this.listeners = new Map(); this.textContent = ''; this.disabled = false; }
+  appendChild(child) { child.parent = this; this.children.push(child); return child; }
+  attachShadow(options) { this.shadowOptions = options; this.testShadow = new Element('shadow'); return this.testShadow; }
+  setAttribute(name, value) { this.attributes.set(name, value); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+  addEventListener(type, listener) { this.listeners.set(type, listener); }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); this.parent = undefined; }
+  find(id) { return this.id === id ? this : this.children.map(child => child.find(id)).find(Boolean); }
+  click(trusted = true) { if (!this.disabled) this.listeners.get('click')?.({isTrusted: trusted}); }
+  set innerHTML(value) { throw Error('HTML insertion forbidden'); }
+}
+
+function harness({origin = TZ, iframe = false, opener = 'owner', cryptoFails = false, observerInstalled = true, observeThrows = false, postThrows = false, navigationThrows = false} = {}) {
+  let clock = NOW, nextTimer = 0, resolveObservation, cryptoCalls = 0;
+  const body = new Element('body'), events = new Map(), jobs = new Map();
+  const posts = [], observed = [], cancelled = [], navigations = [], effects = [];
+  const owner = {closed: opener === 'closed', focuses: 0,
+    postMessage(data, destination) { if (postThrows) throw Error('synthetic post failure'); posts.push({data: plain(data), destination}); },
+    focus() { this.focuses++; },
+  };
+  const doc = {body, documentElement: body, createElement: tag => new Element(tag), getElementById: id => body.find(id)};
+  Object.defineProperty(doc, 'cookie', {get() { throw Error('cookies forbidden'); }});
+  const win = {location: {origin, href: origin + '/', assign(url) { if (navigationThrows) throw Error('synthetic navigation failure'); navigations.push(url); }},
+    crypto: {getRandomValues(bytes) { cryptoCalls++; if (cryptoFails) throw Error('synthetic crypto failure'); assert.equal(bytes.length, 16); bytes.forEach((_, index) => { bytes[index] = (index + cryptoCalls) % 256; }); return bytes; }},
+    addEventListener(type, listener) { if (!events.has(type)) events.set(type, new Set()); events.get(type).add(listener); },
+    removeEventListener(type, listener) { events.get(type)?.delete(listener); },
+  };
+  win.top = iframe ? {} : win;
+  win.opener = opener === 'none' ? null : opener === 'self' ? win : owner;
+  for (const object of [win, owner]) for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(object, name, {get() { throw Error('storage forbidden'); }});
+  win.fetch = () => { effects.push('fetch'); throw Error('runtime must not send HTTP requests'); };
+  const sandbox = vm.createContext({fetch: win.fetch, XMLHttpRequest: class { constructor() { effects.push('xhr'); throw Error('runtime must not send HTTP requests'); } }});
+  const create = vm.runInContext('"use strict";\n' + SOURCE.replace('export function ', 'function ') + '\ncreateBookmarkRuntime;', sandbox);
+  const deps = {win, doc, now: () => clock, timers: {
+    setTimeout(callback, delay) { const id = ++nextTimer; jobs.set(id, {callback, at: clock + delay}); return id; },
+    clearTimeout(id) { jobs.delete(id); },
+  },
+  observe(value) {
+    observed.push(plain(value));
+    if (observeThrows) throw Error('synthetic observer failure');
+    if (observerInstalled) win.__xzOfficialLoginObserverV1 = {attemptId: value.attemptId};
+    return new Promise(resolve => { resolveObservation = resolve; });
+  },
+  cancelObserve(attemptId) { cancelled.push(attemptId); if (win.__xzOfficialLoginObserverV1?.attemptId === attemptId) delete win.__xzOfficialLoginObserverV1; },
+  };
+  const runtime = create(deps);
+  const host = doc.getElementById('xz-tz-bookmark-v1');
+  const clientNonce = posts.find(post => post.data.type === 'hello')?.data.clientNonce;
+  const env = {runtime, deps, create, win, doc, owner, body, host, posts, observed, cancelled, navigations, effects, jobs, events,
+    get cryptoCalls() { return cryptoCalls; },
+    node: id => host?.testShadow.find(id),
+    ownerMessage(type, extra = {}) { return {channel: CHANNEL, version: 1, source: 'owner', type, clientNonce, ownerNonce: OWNER_NONCE, ...extra}; },
+    send(value, overrides = {}) { for (const listener of [...(events.get('message') || [])]) listener({source: owner, origin: OWNER, data: value, ...overrides}); },
+    challenge() { this.send(this.ownerMessage('challenge')); },
+    arm(value = publicContext()) { this.challenge(); this.send(this.ownerMessage('start', {publicContext: value})); },
+    resolve(value) { assert.equal(typeof resolveObservation, 'function'); resolveObservation(value); },
+    pagehide() { for (const listener of [...(events.get('pagehide') || [])]) listener(); },
+    advance(ms, runTimers = true) {
+      clock += ms;
+      if (runTimers) for (const [id, job] of [...jobs]) if (job.at <= clock) { jobs.delete(id); job.callback(); }
+    },
+    async capture(value = {token: TOKEN}) { this.resolve(value); await flush(); return value; },
+    result(status, extra = {}) { this.send(this.ownerMessage('result', {attemptId: ATTEMPT, status, ...extra})); },
+  };
+  return env;
+}
+
+test('bookmark runtime is limited to the official top page and starts only a nonce handshake', () => {
+  for (const options of [{origin: OWNER}, {origin: 'https://evil.test'}, {iframe: true}]) {
+    const env = harness(options); assert.equal(env.runtime, null); assert.equal(env.host, undefined); assert.deepEqual(env.posts, []); assert.equal(env.cryptoCalls, 0);
+  }
+  const env = harness();
+  assert.deepEqual(plain(env.host.shadowOptions), {mode: 'closed'}); assert.equal(env.cryptoCalls, 1);
+  assert.deepEqual(env.observed, []); assert.deepEqual(env.effects, []);
+  assert.equal(env.posts.length, 1); assert.equal(env.posts[0].destination, OWNER);
+  assert.deepEqual(Object.keys(env.posts[0].data).sort(), ['channel', 'clientNonce', 'source', 'type', 'version']);
+  assert.match(env.posts[0].data.clientNonce, /^[a-f0-9]{32}$/);
+  assert.equal(env.posts[0].data.type, 'hello');
+  assert.equal(env.create(env.deps), null); assert.equal(env.body.children.length, 1);
+  env.runtime.cancel();
+  const restarted = env.create(env.deps); assert.ok(restarted); assert.equal(env.body.children.length, 1); assert.equal(env.cryptoCalls, 2); restarted.cancel();
+});
+
+test('missing or invalid opener, crypto and handshake posting failures fail closed', () => {
+  for (const options of [{opener: 'none'}, {opener: 'closed'}, {opener: 'self'}, {cryptoFails: true}, {postThrows: true}]) {
+    const env = harness(options); assert.equal(env.host.getAttribute('data-state'), 'done');
+    assert.deepEqual(env.observed, []); assert.deepEqual(env.effects, []); assert.equal(env.jobs.size, 0);
+    assert.equal(env.events.get('message')?.size || 0, 0); assert.equal(env.events.get('pagehide')?.size || 0, 0);
+  }
+});
+
+test('challenge binds both nonces, exact schema, captured source and fixed owner origin', () => {
+  const badData = [null, [], {version: 2}, {source: 'bookmark'}, {channel: 'other'}, {clientNonce: 'f'.repeat(32)}, {ownerNonce: 'short'}, {ownerNonce: 'F'.repeat(32)}, {extra: true}];
+  for (const invalid of badData) {
+    const env = harness(); env.send(invalid === null || Array.isArray(invalid) ? invalid : env.ownerMessage('challenge', invalid));
+    assert.equal(env.posts.length, 1); assert.deepEqual(env.observed, []); env.runtime.cancel();
+  }
+  for (const overrides of [{origin: 'https://evil.test'}, {source: {}}]) {
+    const env = harness(); env.send(env.ownerMessage('challenge'), overrides); assert.equal(env.posts.length, 1); env.runtime.cancel();
+  }
+  const env = harness(); const replacement = {postMessage() { throw Error('must retain captured opener'); }}; env.win.opener = replacement;
+  env.send(env.ownerMessage('challenge'), {source: replacement}); assert.equal(env.posts.length, 1);
+  env.challenge(); assert.equal(env.posts.at(-1).data.type, 'ready'); assert.equal(env.posts.at(-1).data.ownerNonce, OWNER_NONCE);
+  env.challenge(); assert.equal(env.posts.length, 2); env.runtime.cancel();
+});
+
+test('start requires the established handshake and only the public attempt context', () => {
+  const env = harness(); env.send(env.ownerMessage('start', {publicContext: publicContext()})); assert.deepEqual(env.observed, []);
+  env.challenge();
+  for (const extra of [{clientNonce: 'f'.repeat(32)}, {ownerNonce: 'e'.repeat(32)}, {pairSecret: 'b'.repeat(64)}]) env.send(env.ownerMessage('start', {publicContext: publicContext(), ...extra}));
+  assert.deepEqual(env.observed, []);
+  env.send(env.ownerMessage('start', {publicContext: publicContext({username: '<img src=x onerror=alert(1)>'})}));
+  assert.equal(env.observed.length, 1); assert.deepEqual(Object.keys(env.observed[0]).sort(), ['attemptId', 'expiresAt', 'username']);
+  assert.match(env.node('identity').textContent, /<img src=x onerror=alert\(1\)>/);
+  assert.equal(env.posts.at(-1).data.type, 'armed');
+  env.send(env.ownerMessage('start', {publicContext: publicContext()})); assert.equal(env.observed.length, 1); env.runtime.cancel();
+});
+
+test('invalid attempt, username, secret fields and TTL outside 180 seconds never install observation', () => {
+  const invalid = [null, [], publicContext({attemptId: 'bad'}), publicContext({username: ''}), publicContext({username: 'member\n1'}),
+    publicContext({username: 'x'.repeat(129)}), publicContext({expiresAt: NOW}), publicContext({expiresAt: NOW + 180001}),
+    publicContext({expiresAt: NOW + 100.5}), publicContext({pairSecret: 'b'.repeat(64)}), publicContext({token: TOKEN})];
+  for (const value of invalid) {
+    const env = harness(); env.arm(value); assert.deepEqual(env.observed, []); assert.equal(env.host.getAttribute('data-state'), 'done');
+    assert.equal(env.posts.at(-1).data.code, 'invalid_response'); assert.equal(env.jobs.size, 0);
+  }
+  const boundary = harness(); boundary.arm(publicContext({expiresAt: NOW + 180000})); assert.equal(boundary.observed.length, 1); boundary.runtime.cancel();
+});
+
+test('armed is announced only after the normal observer is installed', async () => {
+  for (const options of [{observerInstalled: false}, {observeThrows: true}]) {
+    const env = harness(options); env.arm(); await flush();
+    assert.ok(!env.posts.some(post => post.data.type === 'armed'));
+    assert.equal(env.posts.at(-1).data.code, 'observer_unavailable'); assert.ok(env.cancelled.includes(ATTEMPT)); assert.equal(env.jobs.size, 0);
+    if (!options.observeThrows) await env.capture({error: 'cancelled'});
+  }
+});
+
+test('successful normal login transfers one token only to the saved opener and clears its local copy', async () => {
+  const env = harness(); env.arm(); const capture = await env.capture();
+  assert.equal(capture.token, undefined);
+  const login = env.posts.filter(post => post.data.type === 'login'); assert.equal(login.length, 1);
+  assert.equal(login[0].destination, OWNER); assert.equal(login[0].data.token, TOKEN);
+  assert.deepEqual(Object.keys(login[0].data).sort(), ['attemptId', 'channel', 'clientNonce', 'ownerNonce', 'source', 'token', 'type', 'version']);
+  assert.deepEqual(env.effects, []); assert.equal(env.node('cancel').disabled, true);
+  env.send(env.ownerMessage('start', {publicContext: publicContext()})); env.challenge();
+  assert.equal(env.posts.filter(post => post.data.type === 'login').length, 1); assert.equal(env.observed.length, 1);
+  env.pagehide(); assert.equal(env.jobs.size, 0);
+});
+
+test('failed, malformed and oversized login results cannot transfer credentials', async () => {
+  for (const result of [{error: 'account_mismatch'}, {error: 'official_login_failed'}, {error: 'untrusted_error'}, {}, {token: 'not-a-jwt'}, {token: 'a'.repeat(3001)}]) {
+    const env = harness(); env.arm(); const capture = await env.capture(result);
+    assert.equal(capture.token, undefined); assert.ok(!env.posts.some(post => post.data.type === 'login'));
+    assert.equal(env.host.getAttribute('data-state'), 'done'); assert.equal(env.jobs.size, 0);
+    assert.ok(env.cancelled.includes(ATTEMPT)); assert.deepEqual(env.effects, []);
+    if (result.error === 'account_mismatch') assert.equal(env.posts.at(-1).data.code, 'account_mismatch');
+  }
+});
+
+test('cancel and expiry stop observation and discard a late token', async () => {
+  for (const action of ['cancel', 'expiry']) {
+    const env = harness(); env.arm();
+    if (action === 'cancel') env.node('cancel').click(); else env.advance(100000);
+    assert.equal(env.host.getAttribute('data-state'), 'done'); assert.ok(env.cancelled.includes(ATTEMPT));
+    const capture = await env.capture(); assert.equal(capture.token, undefined);
+    assert.ok(!env.posts.some(post => post.data.type === 'login')); assert.equal(env.jobs.size, 0);
+    assert.equal(env.posts.at(-1).data.code, action === 'cancel' ? 'cancelled' : 'expired');
+  }
+  const suspended = harness(); suspended.arm(); suspended.advance(100000, false); await suspended.capture();
+  assert.ok(!suspended.posts.some(post => post.data.type === 'login')); assert.equal(suspended.posts.at(-1).data.code, 'expired');
+  const handshake = harness(); handshake.advance(45000); assert.equal(handshake.host.getAttribute('data-state'), 'done'); assert.equal(handshake.posts.length, 1);
+});
+
+test('owner cancellation requires null before start and the exact attempt after start', async () => {
+  const early = harness(); early.challenge(); early.send(early.ownerMessage('cancel', {attemptId: ATTEMPT}));
+  assert.equal(early.host.getAttribute('data-state'), 'active'); early.send(early.ownerMessage('cancel', {attemptId: null}));
+  assert.equal(early.host.getAttribute('data-state'), 'done'); assert.ok(!early.posts.some(post => post.data.type === 'error'));
+  const env = harness(); env.arm();
+  for (const attemptId of [null, 'bad', 'c'.repeat(64)]) env.send(env.ownerMessage('cancel', {attemptId}));
+  assert.equal(env.host.getAttribute('data-state'), 'active'); env.send(env.ownerMessage('cancel', {attemptId: ATTEMPT}));
+  assert.equal(env.host.getAttribute('data-state'), 'done'); await env.capture(); assert.ok(!env.posts.some(post => post.data.type === 'login'));
+});
+
+test('a valid handshake cancellation prevents a late start from installing an observer', () => {
+  const env = harness(); env.challenge();
+  env.send(env.ownerMessage('cancel', {attemptId: null}));
+  env.send(env.ownerMessage('start', {publicContext: publicContext()}));
+  assert.equal(env.host.getAttribute('data-state'), 'done');
+  assert.deepEqual(env.observed, []); assert.equal(env.jobs.size, 0);
+  assert.ok(!env.posts.some(post => ['armed', 'login'].includes(post.data.type)));
+});
+
+test('pagehide before a token reports page_closed but pagehide after transmission only cleans up', async () => {
+  const before = harness(); before.arm(); before.pagehide();
+  assert.equal(before.posts.at(-1).data.code, 'page_closed'); assert.equal(before.posts.at(-1).data.attemptId, ATTEMPT);
+  assert.equal(before.body.children.length, 0); await before.capture(); assert.ok(!before.posts.some(post => post.data.type === 'login'));
+  for (const ready of [false, true]) {
+    const after = harness(); after.arm(); await after.capture(); if (ready) after.result('ready');
+    const count = after.posts.length; after.pagehide();
+    assert.equal(after.posts.length, count); assert.equal(after.body.children.length, 0); assert.equal(after.jobs.size, 0);
+    assert.equal(after.events.get('message')?.size || 0, 0); assert.equal(after.events.get('pagehide')?.size || 0, 0);
+    after.result('signed_in'); assert.deepEqual(after.navigations, []);
+  }
+});
+
+test('ready never redirects; only a valid signed_in result navigates once to the fixed path', async () => {
+  const env = harness(); env.arm(); await env.capture(); env.result('ready');
+  assert.deepEqual(env.navigations, []); assert.equal(env.host.getAttribute('data-state'), 'active'); assert.match(env.node('status').textContent, /正在完成/);
+  for (const extra of [{clientNonce: 'f'.repeat(32)}, {ownerNonce: 'e'.repeat(32)}, {attemptId: 'c'.repeat(64)}, {target: 'https://evil.test'}]) env.result('signed_in', extra);
+  env.send(env.ownerMessage('result', {attemptId: ATTEMPT, status: 'signed_in'}), {source: {}});
+  env.send(env.ownerMessage('result', {attemptId: ATTEMPT, status: 'signed_in'}), {origin: 'https://evil.test'});
+  env.result('unknown'); assert.deepEqual(env.navigations, []);
+  env.result('signed_in'); assert.deepEqual(env.navigations, [OWNER + '/bookmark']);
+  assert.equal(new URL(env.navigations[0]).search, ''); assert.equal(new URL(env.navigations[0]).hash, '');
+  assert.equal(env.host.getAttribute('data-state'), 'done'); assert.equal(env.jobs.size, 0);
+  env.result('signed_in'); assert.equal(env.navigations.length, 1);
+  const failed = harness(); failed.arm(); await failed.capture(); failed.result('failed'); assert.deepEqual(failed.navigations, []); assert.equal(failed.host.getAttribute('data-state'), 'done');
+});
+
+test('a result before token transfer cannot navigate and navigation failure only focuses the captured owner', async () => {
+  const early = harness(); early.arm(); early.result('signed_in'); assert.deepEqual(early.navigations, []); early.runtime.cancel(); await early.capture();
+  const env = harness({navigationThrows: true}); env.arm(); await env.capture();
+  env.node('back').click(false); assert.equal(env.owner.focuses, 0);
+  env.node('back').click(); assert.equal(env.owner.focuses, 1);
+  env.result('signed_in'); assert.deepEqual(env.navigations, []); assert.equal(env.owner.focuses, 2);
+});
