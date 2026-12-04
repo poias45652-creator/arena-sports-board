@@ -2,6 +2,8 @@
 
 獨立服務，不替換既有 MT 瀏覽器。每次登入使用新的瀏覽器工作階段，由使用者親自操作 TZ 官方頁面；不自動輸入帳密、不代解驗證、不修改官方頁面、UA 或自動化特徵。
 
+驗證資源精確允許 `challenges.cloudflare.com`、`hagen.challenges.cloudflare.com` 與 `brunhild.challenges.cloudflare.com`。後兩者依 [Cloudflare 2026-07-22 公告](https://developers.cloudflare.com/turnstile/changelog/) 納入，避免本服務誤擋官方驗證請求；不允許任意子網域，也不能作為主頁導覽目的地。此設定符合官方載入要求，不代表已通過正式驗證。
+
 ## 環境設定
 
 - `TZ_BROWSER_KEY`：至少 32 字元的獨立服務密鑰，只存於伺服器環境設定。

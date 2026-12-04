@@ -65,6 +65,16 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(result["username"], "member1")
         self.assertEqual(result["deviceId"], "d" * 32)
 
+    def test_official_verification_hosts_are_resources_not_navigation_destinations(self):
+        for host in ("hagen.challenges.cloudflare.com", "brunhild.challenges.cloudflare.com"):
+            with self.subTest(host=host):
+                self.assertTrue(allowed_url(f"https://{host}/cdn-cgi/challenge-platform/check"))
+                self.assertFalse(allowed_url(f"https://{host}/", main=True))
+                for url in (f"http://{host}/", f"https://{host}:8443/", f"https://user@{host}/",
+                            f"https://{host}.evil.test/", f"https://extra.{host}/"):
+                    self.assertFalse(allowed_url(url))
+        self.assertFalse(allowed_url("https://unreviewed.challenges.cloudflare.com/"))
+
     def test_identity_failure_does_not_accept_unverified_claims(self):
         variants = [identity("other"), identity(expiry=int(time.time()) - 1), {"code": 422, "data": identity()["data"]}]
         bad_id = identity(); bad_id["data"]["user_id"] = True; variants.append(bad_id)

@@ -17,7 +17,10 @@ from aiohttp import web, WSMsgType
 
 ENTRY = "https://www.tz6868.com/login?id=login"
 LOGIN = "https://www.tz6868.com/api/v2/login"
-HOSTS = frozenset(("www.tz6868.com", "tz6868.com", "challenges.cloudflare.com"))
+# Cloudflare's 2026-07-22 Turnstile changelog requires these two additional
+# verification hosts. Keep them explicit; do not allow arbitrary subdomains.
+HOSTS = frozenset(("www.tz6868.com", "tz6868.com", "challenges.cloudflare.com",
+                   "hagen.challenges.cloudflare.com", "brunhild.challenges.cloudflare.com"))
 WIDTH, HEIGHT = 1100, 820
 TTL, RESULT_TTL, MAX_SESSIONS, MAX_RECORDS = 180, 30, 1, 16
 RESPONSE_LIMIT = 128 * 1024

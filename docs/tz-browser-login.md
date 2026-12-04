@@ -31,6 +31,8 @@
 
 同一診斷記錄到本服務攔截 `fonts.googleapis.com` 的 stylesheet、`static.cloudflareinsights.com` 的 script、兩個公共 R2 hostname 的 fetch，以及 `brunhild.challenges.cloudflare.com` 的 fetch。未取得兩個 R2 請求的用途證據；Cloudflare 官方亦說明部分 challenge 子網域請求失敗可能是正常且不致阻擋驗證。因此沒有把這些攔截直接判為根因，也沒有擴大來源白名單。既有正式會員與授權沒有變更。
 
+後續核對 [Cloudflare Turnstile changelog](https://developers.cloudflare.com/turnstile/changelog/) 的 **2026-07-22** 公告，官方明確要求網路白名單同時加入 `hagen.challenges.cloudflare.com` 與 `brunhild.challenges.cloudflare.com`。因此確認本服務只允許 apex 的設定不完整，已補上這兩個精確資源 hostname；主頁仍只能停留 TZ 原站，不放行任意子網域或未核實的 R2 來源。這是修正官方資源載入相容性，並未修改指紋、UA、代理或驗證結果；修正是否足以通過人機驗證仍待實測。
+
 正式星準尚未啟用此流程；需完成真人驗證與登入驗收。一般瀏覽器中的官方頁驗證成功，不等於 Render 環境亦可成功。
 
 目前阻擋項是第三方驗證未完成，並非等待正式部署批准。後續需 TZ 提供支援的第三方登入／身分交換方式（官方 API 或帶簽章的登入回傳），或由 TZ 協助確認此部署環境的人機驗證問題。僅在另一分頁登入官方網站，無法作為星準可驗證的登入證明。
