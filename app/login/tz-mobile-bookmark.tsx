@@ -56,13 +56,13 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
           className="block w-full resize-y rounded-md border border-[#b89350]/50 bg-[#050e17] p-3 font-mono text-xs text-slate-100 focus:outline-2 focus:outline-[#f4d58f]"/>
       </label>
     </div>}
-    {!supported&&<p role="status" className="text-xs leading-5 text-amber-200">請先開啟<a href={PRODUCTION_TZ_BOOKMARK_ORIGIN+'/login?mobile=1'} className="underline underline-offset-2">正式星準手機登入頁</a>，再複製書籤。</p>}
+    {!supported&&<p role="status" className="text-xs leading-5 text-amber-200">請先開啟<a href={PRODUCTION_TZ_BOOKMARK_ORIGIN+'/login/mobile'} className="underline underline-offset-2">正式星準手機登入頁</a>，再複製書籤。</p>}
     <MobileBookmarkGuide open={guideOpen} onOpenChange={setGuideOpen}/>
   </section>;
 }
 
-type Props={session:TzHandoffSession;onComplete:(result:LoginResult)=>Promise<void>;onCancel:()=>void;onError:(message:string)=>void};
-export default function TzMobileBookmark({session,onComplete,onCancel,onError}:Props){
+type Props={inline?:boolean;session:TzHandoffSession;onComplete:(result:LoginResult)=>Promise<void>;onCancel:()=>void;onError:(message:string)=>void};
+export default function TzMobileBookmark({session,onComplete,onCancel,onError,inline=false}:Props){
   const [state,setState]=useState<BookmarkState>({phase:'ready',message:'書籤存好後，按下方按鈕開啟 TZ。'});
   const callbacks=useRef({onComplete,onCancel,onError});callbacks.current={onComplete,onCancel,onError};
   const current=useRef<ReturnType<typeof createTzMobileBookmarkController>|null>(null);
@@ -88,13 +88,10 @@ export default function TzMobileBookmark({session,onComplete,onCancel,onError}:P
   },[session.attemptId,session.expiresAt]);
   const cancellable=['ready','waiting','submitting','error'].includes(state.phase);
   const close=()=>{if(cancellable)void current.current?.cancel();};
-  return <Dialog open onOpenChange={open=>{if(!open)close();}}>
-    <DialogContent showCloseButton={false} onEscapeKeyDown={event=>{event.preventDefault();close();}}
-      onInteractOutside={event=>event.preventDefault()}
-      className="max-h-[90dvh] w-[calc(100%-1rem)] max-w-xl overflow-y-auto border-[#b89350]/50 bg-[#07121d] p-5 text-slate-100">
+  const content=<>
       <div className="flex items-start justify-between gap-3">
-        <div className="space-y-2"><DialogTitle className="text-lg text-[#f4d58f]">手機書籤登入</DialogTitle>
-          <DialogDescription className="text-sm leading-6 text-slate-200">請以「{session.username}」在 TZ 官方頁面完成驗證與登入，星準會核對原會員身分與權限。</DialogDescription></div>
+        <div className="space-y-2">{inline?<h3 className="text-lg font-semibold text-[#f4d58f]">手機書籤登入</h3>:<DialogTitle className="text-lg text-[#f4d58f]">手機書籤登入</DialogTitle>}
+          {inline?<p className="text-sm leading-6 text-slate-200">請以「{session.username}」在 TZ 官方頁面完成驗證與登入，星準會核對原會員身分與權限。</p>:<DialogDescription className="text-sm leading-6 text-slate-200">請以「{session.username}」在 TZ 官方頁面完成驗證與登入，星準會核對原會員身分與權限。</DialogDescription>}</div>
         <Button type="button" variant="outline" disabled={!cancellable} onClick={close} className="min-h-11 shrink-0 border-[#b89350]/60 bg-transparent text-slate-100 hover:bg-white/10">取消</Button>
       </div>
       <ol className="list-outside list-decimal space-y-3 pl-5 text-sm leading-6 text-slate-300">
@@ -105,6 +102,13 @@ export default function TzMobileBookmark({session,onComplete,onCancel,onError}:P
       {state.phase==='ready'&&<Button type="button" onClick={()=>current.current?.start()} className="min-h-11 w-full bg-[#d7ad59] text-base font-semibold text-slate-950 hover:bg-[#edc77d]">開啟 TZ 並登入</Button>}
       <p role="status" aria-live="polite" className="rounded-lg border border-[#b89350]/30 p-3 text-sm leading-6 text-[#f4d58f]">{state.message}</p>
       <p className="text-xs leading-5 text-slate-400">本次連線三分鐘內有效。若 TZ 已登入，請先登出 TZ，再重新開始。完成後會返回星準；若沒有自動切換，請回這個分頁確認。</p>
+  </>;
+  if(inline)return <section aria-label="手機書籤登入進度" className="space-y-5">{content}</section>;
+  return <Dialog open onOpenChange={open=>{if(!open)close();}}>
+    <DialogContent showCloseButton={false} onEscapeKeyDown={event=>{event.preventDefault();close();}}
+      onInteractOutside={event=>event.preventDefault()}
+      className="max-h-[90dvh] w-[calc(100%-1rem)] max-w-xl overflow-y-auto border-[#b89350]/50 bg-[#07121d] p-5 text-slate-100">
+      {content}
     </DialogContent>
   </Dialog>;
 }
