@@ -31,6 +31,8 @@ function setup(t,{onRequest,initialSession=unsigned(),username='fixture-tz',popu
   const owner=new Element(errors),popup=new Element(errors);
   Object.assign(owner,{location:{origin:APP,pathname:'/bookmark'},crypto:webcrypto,setTimeout,clearTimeout});owner.top=owner;
   popup.top=popup;popup.closed=false;popup.close=()=>{popup.closed=true;};popup.opener=owner;popup.crypto=webcrypto;
+  popup.setTimeout=function(...args){assert.equal(this,popup);return setTimeout(...args);};
+  popup.clearTimeout=function(...args){assert.equal(this,popup);return clearTimeout(...args);};
   popup.location={origin:TZ,href:'about:blank',assign:value=>navigations.push(value),replace:value=>{navigations.push(value);popup.emit('pagehide');}};
   const tzBody=new Element(errors);
   const tzDoc={body:tzBody,documentElement:tzBody,createElement:()=>new Element(errors),getElementById(id){return tzBody.children.find(child=>child.id===id)||null;}};

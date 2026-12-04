@@ -38,8 +38,13 @@ function sandbox() {
   const win = {location, opener: owner, fetch: originalFetch, crypto: {getRandomValues: buffer => buffer.fill(7)},
     addEventListener(type, fn) { if (!events.has(type)) events.set(type, new Set()); events.get(type).add(fn); },
     removeEventListener(type, fn) { events.get(type)?.delete(fn); }}; win.top = win;
+  // Native Window timers reject a foreign receiver. The former permissive
+  // Node stubs missed a Chromium Illegal invocation before the first hello.
+  function setTimer(fn) { if(this!==undefined&&this!==win)throw new TypeError('Illegal invocation');timers.set(++next,fn);return next; }
+  function clearTimer(id) { if(this!==undefined&&this!==win)throw new TypeError('Illegal invocation');timers.delete(id); }
+  win.setTimeout=setTimer;win.clearTimeout=clearTimer;
   const context = vm.createContext({window: win, document: doc, location, XMLHttpRequest: XHR, URL, Uint8Array, TextDecoder,
-    setTimeout: fn => { timers.set(++next, fn); return next; }, clearTimeout: id => timers.delete(id)});
+    setTimeout: setTimer, clearTimeout: clearTimer});
   for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(context, name, {get() { throw Error('storage'); }});
   const result = vm.runInContext(code, context);
   const emit = (type, event) => { for (const fn of [...(events.get(type) || [])]) fn(event); };

@@ -30,3 +30,17 @@ node --test tz-login-bookmark/test-*.mjs
 ## 連接等待修復
 
 使用者於登入前點書籤仍停在「正在連接原星準分頁」，並確認原星準頁已顯示「45 秒逾時或連線已中斷」。修正 owner 提前從開窗開始計算 45 秒的問題；在第 90 秒點書籤仍可完整核實並返回的合成測試通過。無有效配對、錯誤分頁、逾期或已有連線改為明確拒絕，拒絕回應沒有會員、attempt 或登入憑證，且不能啟動觀察或授予登入。新版書籤分別顯示連接與準備階段；請重新拖曳儲存以更新提示。
+
+## 原生瀏覽器計時器修復
+
+在 Chromium 執行實際壓縮書籤，重現 `TypeError: Illegal invocation`：初始面板已顯示，但第一個 hello 尚未送出。原因是把 Window 計時器直接放進普通 timers 物件，再以該物件呼叫；原生方法接收了錯誤的 this。錯誤清理時再次呼叫同一方法，導致初始文案一直保留。兩個預設計時器現均綁定到本次 Window。新書籤按鈕及浮窗標示「連線修正版」，方便區分舊程式。原先寬鬆的 Node mock 未反映原生接收者限制；已補入此限制，並新增真實 Chromium 雙分頁回歸。
+
+`browser-regression.mjs` 使用目前 HTML、owner client、實際生成書籤與原生 Window API。所有 APP/TZ 請求均由 Playwright 攔截為本地合成回應，沒有連到 TZ、執行人機驗證或使用真實帳號。Chromium 四項回歸全過：fetch 正常送回、XHR 送回後換頁仍返回、owner 取消清理、沒有 opener 時顯示診斷；沒有 pageerror。它驗證瀏覽器連線與交接控制流程，不代表使用者 TZ 實機登入已驗收。需重存新版書籤才能套用計時器修復。
+
+可在已安裝 Playwright Core 與 Chromium 的環境執行：
+
+```sh
+CHROMIUM_PATH=/path/to/chromium node tz-login-bookmark/browser-regression.mjs
+```
+
+若 Playwright Core 位於環境提供的其他路徑，可另設 `PLAYWRIGHT_MODULE` 為其 `index.mjs` 絕對路徑；缺少瀏覽器時此測試會失敗，不會假裝通過。

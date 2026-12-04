@@ -4,7 +4,7 @@ const CHANNEL = 'xingzhun-tz-bookmark';
 
 // A page-world controller. Its only credential transfer is the normal login
 // response sent once to the fixed, captured owner window via postMessage.
-export function createBookmarkRuntime({win, doc, observe, cancelObserve, timers = {setTimeout, clearTimeout}, now = () => Date.now()}) {
+export function createBookmarkRuntime({win, doc, observe, cancelObserve, timers = {setTimeout: win.setTimeout.bind(win), clearTimeout: win.clearTimeout.bind(win)}, now = () => Date.now()}) {
   if (win !== win.top || win.location.origin !== TZ_ORIGIN) return null;
   const hostId = 'xz-tz-bookmark-v1';
   const previous = doc.getElementById(hostId);
@@ -16,7 +16,7 @@ export function createBookmarkRuntime({win, doc, observe, cancelObserve, timers 
   style.textContent = ':host{all:initial;position:fixed;right:12px;bottom:12px;z-index:2147483647;font:15px system-ui;color:#fff}section{box-sizing:border-box;width:min(330px,calc(100vw - 24px));background:#081723;border:1px solid #d5b467;border-radius:12px;padding:16px;box-shadow:0 4px 24px #0008}h2{font-size:18px;color:#e7c478;margin:0 0 12px}p{line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}button{width:100%;margin-top:8px;padding:10px;border:0;border-radius:7px;background:#e7c478;color:#1e190d;font:600 15px system-ui}button:disabled{opacity:.5}';
   shadow.appendChild(style);
   const panel = doc.createElement('section'); shadow.appendChild(panel);
-  const title = doc.createElement('h2'); title.textContent = '星準書籤登入'; panel.appendChild(title);
+  const title = doc.createElement('h2'); title.textContent = '星準書籤登入｜連線修正版'; panel.appendChild(title);
   const identity = doc.createElement('p'); identity.id = 'identity'; identity.textContent = '接回：' + OWNER_ORIGIN; panel.appendChild(identity);
   const status = doc.createElement('p'); status.id = 'status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.textContent = '正在連接原星準分頁。'; panel.appendChild(status);
   const cancel = doc.createElement('button'); cancel.id = 'cancel'; cancel.textContent = '取消這次交接'; panel.appendChild(cancel);
