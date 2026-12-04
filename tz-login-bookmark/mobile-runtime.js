@@ -30,7 +30,7 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
   toggle.addEventListener('click', event => { if (event.isTrusted) setExpanded(panel.hidden); });
   collapse.addEventListener('click', event => { if (event.isTrusted) setExpanded(false); });
 
-  let ownerWindow, clientNonce, ownerNonce, pinnedOwnerNonce, context, phase = 'hello', timer, captured;
+  let ownerWindow, clientNonce, ownerNonce, pinnedOwnerNonce, context, phase = 'hello', timer, captured, loginConfirmed = false;
   const noncePattern = /^[a-f0-9]{32}$/;
   function exact(value, keys) { return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(','); }
   function usablePeer(peer) { try { return !!peer && peer !== win && !peer.closed && typeof peer.postMessage === 'function'; } catch { return false; } }
@@ -140,8 +140,16 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
     if (value.type === 'result' && phase === 'sent' && exact(value, [...base, 'attemptId', 'status'])
       && value.attemptId === context?.attemptId && ['ready', 'signed_in', 'failed'].includes(value.status)) {
       if (value.status === 'ready') { status.textContent = '星準已核實，正在完成原分頁登入。'; return; }
-      const success = value.status === 'signed_in'; finish('invalid_response', false, success);
+      const success = value.status === 'signed_in';
       if (success) {
+        // Receipt only: the owner has already completed and independently
+        // verified the session. Send no URL or credential in this acknowledgement.
+        loginConfirmed = true;
+        try { post('returning', {ownerNonce, attemptId: context.attemptId}); } catch {}
+      }
+      finish('invalid_response', false, success);
+      if (success) {
+        back.textContent = '返回星準'; toggle.textContent = '星準｜已登入';
         status.textContent = '星準已完成登入，正在返回。';
         try { win.location.assign(OWNER_ORIGIN + '/platforms'); } catch { try { ownerWindow.focus(); } catch {} }
       }
@@ -150,6 +158,7 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
   cancel.addEventListener('click', event => { if (event.isTrusted && phase !== 'sent') finish('cancelled'); });
   back.addEventListener('click', event => {
     if (!event.isTrusted) return;
+    if (loginConfirmed) { try { win.location.assign(OWNER_ORIGIN + '/platforms'); } catch {} return; }
     if (usablePeer(ownerWindow)) { try { ownerWindow.focus(); return; } catch {} }
     try { win.location.assign(OWNER_ORIGIN + '/login?mobile=1'); } catch {}
   });
