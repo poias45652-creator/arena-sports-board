@@ -29,6 +29,7 @@ const imports={
  "'@/db'":url('export const getRawDb=()=>globalThis.renderTurnstileDb'),
  "'@/app/admin-access'":url('export const isSiteAdmin=async()=>globalThis.renderTurnstileAdmin'),
  "'@/lib/turnstile'":url("export const verifyTurnstile=async(token,secret)=>token==='verified-fixture'&&secret==='private-fixture-secret'"),
+ "'@/lib/tz-browser-login'":url('export const tzBrowserConfig=()=>({enabled:false});'),
  "'@/lib/turnstile-settings'":settings,
  "'@/lib/tz-login'":url('export const tzLogin=async()=>Response.json({signedIn:false})')
 };
@@ -57,7 +58,7 @@ test('Turnstile can be configured at runtime and never exposes its private key',
  });
  await t.test('login gets only the public runtime site key; admin gets hostname but no secret',async()=>{
   const response=await session.GET(new Request('https://render.test/api/session'));
-  assert.deepEqual(await response.json(),{signedIn:false,turnstileRequired:true,turnstileSiteKey:siteKey});
+  assert.deepEqual(await response.json(),{signedIn:false,turnstileRequired:true,turnstileSiteKey:siteKey,tzBrowserLoginEnabled:false});
   assert.deepEqual(await (await admin.GET(new Request('https://render.test/api/admin/turnstile'))).json(),{enabled:true,siteKey,hostname:'render.test'});
  });
  await t.test('explicit disable survives environment fallback and hides the widget key on login',async()=>{
@@ -66,7 +67,7 @@ test('Turnstile can be configured at runtime and never exposes its private key',
   process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY='environment-site-fixture';
   assert.equal((await readTurnstileSettings(db,key)).enabled,false);
   const response=await session.GET(new Request('https://render.test/api/session'));
-  assert.deepEqual(await response.json(),{signedIn:false,turnstileRequired:false,turnstileSiteKey:''});
+  assert.deepEqual(await response.json(),{signedIn:false,turnstileRequired:false,turnstileSiteKey:'',tzBrowserLoginEnabled:false});
  });
  await t.test('enabled configuration with a missing site key fails closed',async()=>{
   delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;

@@ -1,0 +1,30 @@
+# TZ 官方前台登入視窗
+
+獨立服務，不替換既有 MT 瀏覽器。每次登入使用新的瀏覽器工作階段，由使用者親自操作 TZ 官方頁面；不自動輸入帳密、不代解驗證、不修改官方頁面、UA 或自動化特徵。
+
+## 環境設定
+
+- `TZ_BROWSER_KEY`：至少 32 字元的獨立服務密鑰，只存於伺服器環境設定。
+- `APP_ORIGIN`：此服務完整 HTTPS 網域；未提供時使用 `RENDER_EXTERNAL_URL`。
+- `TZ_BROWSER_CAPTURE_LOGIN`：預設 `false`。此時僅供官方驗證畫面測試，不監聽登入回應、不允許文字輸入。完成 Render 上真人驗證測試後，才能設為 `true` 並連接星準登入。
+- `PORT`：預設 `10000`。
+
+Docker context 使用本資料夾；健康檢查路徑 `/health`。同時最多一個登入視窗，最多保留 180 秒，成功結果僅再保留最多 30 秒且只能交換一次。
+
+## 服務合約
+
+所有 `/sessions` 操作必須帶 `Authorization: Bearer <TZ_BROWSER_KEY>`。讀取、交換與刪除另需對應的 `X-Exchange-Secret`。
+
+1. `POST /sessions`：`{username, attemptId, exchangeSecret}`；回 `{id, viewToken, expiresAt}`，時間為 epoch 毫秒。
+2. 使用者開啟 `/s/{id}#<viewToken>`。Fragment 不送至 HTTP 伺服器；頁面會立即清除網址上的 fragment，僅以 WebSocket 子協定傳送授權。
+3. `GET /sessions/{id}`：回 `{status: pending|ready|failed, errorCode?}`，不包含來源憑證。僅測試模式另附 `diagnostics`：官方主頁 HTTP 狀態、被本服務阻擋的公共 hostname／資源類型／次數、官方驗證程式明確輸出的六位數錯誤碼。此介面仍須服務認證與對應 exchange secret，診斷不送到 viewer。
+4. `POST /sessions/{id}/consume`：原子單次回傳可信官方登入結果 `{username,userId,token,deviceId,expiresAt}`，隨即刪除。星準儲存失敗時必須重新登入，不提供重取或 ACK 流程。
+5. `DELETE /sessions/{id}`：撤銷操作與未交換結果。
+
+viewer 只得到影像與輸入能力，不能讀取交換結果。正式登入回應只接受同一瀏覽器頁面由固定官方 HTTPS 登入端點回覆的成功結果；不接受前端自報登入狀態或任意來源 token。
+
+## 驗證
+
+`python -m unittest -v test_server.py`
+
+Docker 建置也會執行上述測試，任一失敗即停止建置。單元測試使用合成資料及模擬瀏覽器，不使用真實帳號。診斷不保存完整網址、headers、request body、console 原文、Cookie 或 token，也不讀取隱藏頁面內容。正常 Render Chromium 是否能通過官方驗證，以及成功登入的來源回應格式，仍須獨立人工實測。無法完成官方驗證時停止，不更換指紋、複製 clearance 或繞過限制。

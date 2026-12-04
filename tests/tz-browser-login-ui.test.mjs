@@ -1,0 +1,288 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+
+// Exercise the real component handlers and effects without a browser, live
+// provider, or CAPTCHA. This small hook renderer exposes JSX event handlers;
+// it is not a substitute for the separately required real-browser smoke test.
+const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
+const compile = path => ts.transpileModule(readFileSync(new URL('../' + path,import.meta.url),'utf8'), {
+  compilerOptions: {module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
+}).outputText;
+const hookModule = moduleUrl(`
+export const useState = value => globalThis.__tzLoginUiHarness.state(value);
+export const useRef = value => globalThis.__tzLoginUiHarness.ref(value);
+export const useEffect = (fn,deps) => globalThis.__tzLoginUiHarness.effect(fn,deps);
+export const useCallback = (fn,deps) => globalThis.__tzLoginUiHarness.callback(fn,deps);
+`);
+const jsxModule = moduleUrl('export const jsx=(type,props,key)=>({type,props,key}); export const jsxs=jsx;');
+const uiModule = moduleUrl('export const Button="Button",Input="Input",Dialog="Dialog",DialogContent="DialogContent",DialogDescription="DialogDescription",DialogTitle="DialogTitle";');
+const commonImports = {
+  react:hookModule,'react/jsx-runtime':jsxModule,
+  '@/components/ui/button':uiModule,'@/components/ui/dialog':uiModule,'@/components/ui/input':uiModule,
+};
+function replaceImports(source,imports) {
+  for (const [name,value] of Object.entries(imports)) {
+    source = source.replaceAll('from ' + JSON.stringify(name),'from ' + JSON.stringify(value))
+      .replaceAll("from '" + name + "'",'from ' + JSON.stringify(value));
+  }
+  return source;
+}
+const BrowserLogin = (await import(moduleUrl(replaceImports(compile('app/login/tz-browser-login.tsx'),commonImports)))).default;
+const navigation = moduleUrl(replaceImports(compile('lib/admin-navigation.ts'), {
+  './sport-navigation':moduleUrl('export const leaguePageHref=league=>"/?league="+league;'),
+}));
+const LoginPage = (await import(moduleUrl(replaceImports(
+  compile('app/login/page.tsx').replace(/import ['"]\.\/cover\.css['"];?/,''), {
+    ...commonImports,
+    '@/lib/admin-navigation':navigation,
+    '@/lib/login-source':moduleUrl(compile('lib/login-source.ts')),
+    'lucide-react':moduleUrl('export const Eye="Eye",EyeOff="EyeOff",Gamepad2="Gamepad2";'),
+    './turnstile-widget':moduleUrl('export default "TurnstileWidget";'),
+    './tz-browser-login':moduleUrl('export default "TzBrowserLogin";'),
+    './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
+  },
+)))).default;
+
+function renderer(Component,props={}) {
+  let cursor=0;
+  const slots=[],queued=[];
+  const changed=(previous,next)=>!previous||!next||next.some((value,index)=>value!==previous[index]);
+  const harness={
+    state(initial) {
+      const index=cursor++;
+      slots[index]??={value:typeof initial==='function'?initial():initial};
+      return [slots[index].value,value=>{slots[index].value=typeof value==='function'?value(slots[index].value):value;}];
+    },
+    ref(initial) { const index=cursor++; return slots[index]??={current:initial}; },
+    effect(fn,deps) {
+      const index=cursor++;
+      if (changed(slots[index]?.deps,deps)) {
+        const previous=slots[index];
+        slots[index]={kind:'effect',fn,deps};
+        queued.push(()=>{previous?.cleanup?.();slots[index].cleanup=fn();});
+      }
+    },
+    callback(fn,deps) {
+      const index=cursor++;
+      if (changed(slots[index]?.deps,deps)) slots[index]={fn,deps};
+      return slots[index].fn;
+    },
+    render() {
+      cursor=0;
+      globalThis.__tzLoginUiHarness=harness;
+      const tree=Component(props);
+      queued.splice(0).forEach(run=>run());
+      return tree;
+    },
+    restartEffects() {
+      slots.filter(slot=>slot?.kind==='effect').forEach(slot=>slot.cleanup?.());
+      slots.filter(slot=>slot?.kind==='effect').forEach(slot=>{slot.cleanup=slot.fn();});
+    },
+    unmount() { slots.forEach(slot=>slot?.cleanup?.()); },
+  };
+  return harness;
+}
+function nodes(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (!tree||typeof tree!=='object') return [];
+  return [tree,...nodes(tree.props?.children)];
+}
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+const ATTEMPT='12345678-1234-4123-8123-123456789abc';
+const session=()=>({attemptId:ATTEMPT,username:'fixture-tz',viewUrl:'https://relay.example/s/fixture',expiresAt:Date.now()+10_000});
+const callbacks=(overrides={})=>({onComplete:assert.fail,onCancel:assert.fail,onError:assert.fail,...overrides});
+function setup(t,{timers=false,search=''}={}) {
+  const original={fetch:globalThis.fetch,window:globalThis.window,harness:globalThis.__tzLoginUiHarness};
+  const listeners=new Map(),redirects=[];
+  globalThis.window={
+    location:{search,origin:'https://site.test',assign:path=>redirects.push(path)},setTimeout,clearTimeout,
+    addEventListener(type,fn) { if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn); },
+    removeEventListener(type,fn) { listeners.get(type)?.delete(fn); },
+  };
+  if(timers)t.mock.timers.enable({apis:['setTimeout','Date'],now:1_700_000_000_000});
+  t.after(()=>{
+    globalThis.fetch=original.fetch;globalThis.window=original.window;
+    if(original.harness===undefined)delete globalThis.__tzLoginUiHarness;
+    else globalThis.__tzLoginUiHarness=original.harness;
+  });
+  return {redirects,emit:(type,event={})=>listeners.get(type)?.forEach(fn=>fn(event))};
+}
+
+test('TZ polling completes once and binds every request to the initiating attempt',async t=>{
+  setup(t,{timers:true});
+  const calls=[];let polls=0,completed=0;
+  globalThis.fetch=async(path,options={})=>{
+    calls.push({path,...options});
+    if(options.method==='POST')return Response.json({signedIn:true,platforms:true});
+    if(options.method==='DELETE')return Response.json({ok:true});
+    return Response.json({status:++polls===1?'pending':'ready'});
+  };
+  const ui=renderer(BrowserLogin,{session:session(),...callbacks({onComplete:async result=>{assert.equal(result.signedIn,true);completed++;}})});
+  ui.render();t.mock.timers.tick(2_000);await flush();t.mock.timers.tick(2_000);await flush();
+  t.mock.timers.tick(20_000);await flush();
+  assert.equal(completed,1);
+  assert.equal(calls.filter(call=>call.method==='POST').length,1);
+  assert.equal(calls.at(-1).path,'/api/tz-browser-login/complete');
+  assert.ok(calls.every(call=>call.headers['X-TZ-Login-Attempt']===ATTEMPT));
+  ui.unmount();t.mock.timers.tick(0);await flush();
+  assert.equal(calls.filter(call=>call.method==='DELETE').length,0);
+});
+
+test('cancel waits for DELETE before releasing the form and never completes',async t=>{
+  setup(t,{timers:true});
+  const calls=[];let release,cancelled=0;
+  globalThis.fetch=(path,options={})=>{
+    calls.push({path,...options});
+    return new Promise(resolve=>{release=resolve;});
+  };
+  const ui=renderer(BrowserLogin,{session:session(),...callbacks({onCancel:()=>{cancelled++;}})});
+  ui.render().props.onOpenChange(false);await flush();
+  assert.equal(cancelled,0);
+  assert.deepEqual(calls.map(call=>call.method),['DELETE']);
+  release(Response.json({ok:true}));await flush();
+  assert.equal(cancelled,1);
+  t.mock.timers.tick(20_000);await flush();
+  assert.equal(calls.length,1);ui.unmount();
+});
+
+test('deadline cancels the attempt and reports expiry',async t=>{
+  setup(t,{timers:true});
+  const calls=[];let message='';
+  globalThis.fetch=async(path,options={})=>{
+    calls.push(options.method||'GET');
+    return Response.json(options.method==='DELETE'?{ok:true}:{status:'pending'});
+  };
+  const ui=renderer(BrowserLogin,{session:{...session(),expiresAt:Date.now()+3_000},...callbacks({onError:error=>{message=error;}})});
+  ui.render();t.mock.timers.tick(3_000);await flush();
+  assert.ok(calls.includes('DELETE'));assert.ok(!calls.includes('POST'));assert.match(message,/逾時/);ui.unmount();
+});
+
+test('a late ready response after unmount cannot create a session',async t=>{
+  setup(t,{timers:true});
+  const calls=[];let release;
+  globalThis.fetch=(path,options={})=>{
+    calls.push(options.method||'GET');
+    if(options.method==='DELETE')return Promise.resolve(Response.json({ok:true}));
+    return new Promise(resolve=>{release=resolve;});
+  };
+  const ui=renderer(BrowserLogin,{session:session(),...callbacks()});
+  ui.render();t.mock.timers.tick(2_000);await flush();ui.unmount();t.mock.timers.tick(0);await flush();
+  release(Response.json({status:'ready'}));await flush();
+  assert.deepEqual(calls,['GET','DELETE']);
+});
+
+test('failed status is cleaned up and never completes; DELETE 410 means already gone',async t=>{
+  setup(t,{timers:true});
+  const calls=[];let message='';
+  globalThis.fetch=async(path,options={})=>{
+    calls.push(options.method||'GET');
+    return options.method==='DELETE'?Response.json({error:'已過期'},{status:410}):Response.json({status:'failed',error:'TZ 帳號驗證失敗'});
+  };
+  const ui=renderer(BrowserLogin,{session:session(),...callbacks({onError:error=>{message=error;}})});
+  ui.render();t.mock.timers.tick(2_000);await flush();
+  assert.deepEqual(calls,['GET','DELETE']);assert.equal(message,'TZ 帳號驗證失敗');ui.unmount();
+});
+
+test('an effect restart preserves the active attempt; a real unmount cancels it',async t=>{
+  setup(t,{timers:true});
+  const calls=[];
+  globalThis.fetch=async(path,options={})=>{calls.push(options.method||'GET');return Response.json({ok:true});};
+  const ui=renderer(BrowserLogin,{session:session(),...callbacks()});
+  ui.render();ui.restartEffects();t.mock.timers.tick(0);await flush();assert.deepEqual(calls,[]);
+  ui.unmount();t.mock.timers.tick(0);await flush();assert.deepEqual(calls,['DELETE']);
+});
+
+test('back-forward cache restoration resets a cancelled login instead of leaving the form busy',async t=>{
+  const browser=setup(t,{timers:true});
+  let message='';const calls=[];
+  globalThis.fetch=async(path,options={})=>{calls.push(options.method||'GET');return Response.json({ok:true});};
+  const ui=renderer(BrowserLogin,{session:session(),...callbacks({onError:error=>{message=error;}})});
+  ui.render();browser.emit('pagehide');await flush();browser.emit('pageshow',{persisted:true});
+  assert.deepEqual(calls,['DELETE']);assert.equal(message,'驗證已中斷，請重新開始。');ui.unmount();
+});
+
+test('a denied cancellation is reported, never presented as a successful cancel',async t=>{
+  setup(t,{timers:true});
+  let message='';
+  globalThis.fetch=async()=>Response.json({error:'驗證識別碼不符'},{status:409});
+  const ui=renderer(BrowserLogin,{session:session(),...callbacks({onError:error=>{message=error;}})});
+  ui.render().props.onOpenChange(false);await flush();assert.match(message,/未能確認取消結果/);ui.unmount();
+});
+
+async function preparedPage(t,{username='fixture-tz',enabled=true,startResult,postHandler,search=''}={}) {
+  const browser=setup(t,{search}),calls=[];
+  globalThis.fetch=async(path,options={})=>{
+    calls.push({path,...options});
+    if(options.method==='POST') {
+      if(postHandler)return postHandler(path,options);
+      return path==='/api/tz-browser-login'
+        ?Response.json(startResult||{attemptId:ATTEMPT,viewUrl:'https://relay.example/s/fixture',expiresAt:Date.now()+180_000})
+        :Response.json({signedIn:true,source:username==='dvp060'?'ofa':'tz'});
+    }
+    if(options.method==='DELETE')return Response.json({ok:true});
+    if(path==='/api/session')return Response.json({signedIn:false,turnstileRequired:true,turnstileSiteKey:'site-fixture-key',tzBrowserLoginEnabled:enabled});
+    if(path==='/api/tz-login-config')return Response.json({required:true,provider:'turnstile',siteKey:'official-fixture-key',action:'login'});
+    throw new Error('Unexpected test request: '+path);
+  };
+  const ui=renderer(LoginPage);ui.render();await flush();
+  nodes(ui.render()).find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:username}});
+  ui.render();await flush();let tree=nodes(ui.render());
+  for(const node of tree.filter(node=>node.type==='TurnstileWidget'))node.props.onToken(node.props.source==='tz'?'official-captcha-fixture':'site-captcha-fixture');
+  const password=tree.find(node=>node.type==='Input'&&node.props.id==='login-password');
+  if(password)password.props.onChange({target:{value:'password-fixture'}});
+  tree=nodes(ui.render());
+  return {ui,calls,browser,tree,submit:()=>tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}})};
+}
+
+for(const [username,enabled,browserFlow] of [
+  ['fixture-tz',true,true],['dvp060',true,false],['aa3344',true,false],['fixture-tz',false,false],
+]) {
+  test(`login routing: ${username}, browser flag ${enabled}`,async t=>{
+    const page=await preparedPage(t,{username,enabled});
+    assert.equal(page.tree.some(node=>node.type==='Input'&&node.props.id==='login-password'),!browserFlow);
+    if(browserFlow) {
+      assert.equal(page.calls.some(call=>call.path==='/api/tz-login-config'),false);
+      assert.equal(page.tree.some(node=>node.type==='TurnstileWidget'&&node.props.source==='tz'),false);
+    }
+    await page.submit();
+    const post=page.calls.find(call=>call.method==='POST'),body=JSON.parse(post.body);
+    assert.equal(body.username,username);assert.equal(body.turnstileToken,'site-captcha-fixture');
+    if(browserFlow) {
+      assert.equal(post.path,'/api/tz-browser-login');
+      assert.deepEqual(Object.keys(body).sort(),['portal','turnstileToken','username']);
+      assert.ok(nodes(page.ui.render()).some(node=>node.type==='TzBrowserLogin'));
+    } else {
+      assert.equal(post.path,'/api/session?portal=1');assert.equal(body.password,'password-fixture');
+      if(username==='fixture-tz')assert.equal(body.sourceCaptchaToken,'official-captcha-fixture');
+      assert.deepEqual(page.browser.redirects,['/platforms']);
+    }
+    page.ui.unmount();
+  });
+}
+
+test('two submits before a re-render start only one official login attempt',async t=>{
+  let release;
+  const page=await preparedPage(t,{postHandler:()=>new Promise(resolve=>{release=resolve;})});
+  const first=page.submit(),second=page.submit();
+  assert.equal(page.calls.filter(call=>call.method==='POST').length,1);
+  release(Response.json({attemptId:ATTEMPT,viewUrl:'https://relay.example/s/fixture',expiresAt:Date.now()+180_000}));
+  await Promise.all([first,second]);assert.ok(nodes(page.ui.render()).some(node=>node.type==='TzBrowserLogin'));page.ui.unmount();
+});
+
+test('browser startup waits longer than the relay 30-second request limit',async t=>{
+  const timeouts=[];
+  t.mock.method(AbortSignal,'timeout',milliseconds=>{timeouts.push(milliseconds);return new AbortController().signal;});
+  const page=await preparedPage(t);await page.submit();
+  assert.ok(timeouts.includes(40_000));page.ui.unmount();
+});
+
+test('an overlong handoff expiry is cancelled instead of opening the official login frame',async t=>{
+  const page=await preparedPage(t,{startResult:{attemptId:ATTEMPT,viewUrl:'https://relay.example/s/fixture',expiresAt:Date.now()+240_000}});
+  await page.submit();
+  const tree=nodes(page.ui.render());
+  assert.equal(tree.some(node=>node.type==='TzBrowserLogin'),false);
+  assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
+  assert.match(tree.find(node=>node.props?.role==='alert').props.children,/未能開啟/);page.ui.unmount();
+});

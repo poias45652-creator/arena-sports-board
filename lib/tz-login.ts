@@ -3,6 +3,7 @@ import {verifyTurnstile} from './turnstile';
 import {hash,sessionToken,sessionCookie,readSession,PLATFORM_ADMIN_USERNAME,OFA_MEMBER_USERNAMES} from './arena-session';
 import {handleTzBinding} from './tz-binding-service';
 import {credentialKey,decryptToken,encryptToken} from './tz-credentials';
+const OFA_ADMINS=['dvp0322','dvp038','dvp03068','tzt05','vrv01'];
 const response=(d:any,status=200,cookie?:string)=>Response.json(d,{status,headers:{'Cache-Control':'private, no-store','Vary':'Cookie',...(cookie?{'Set-Cookie':cookie}:{})}});
 export async function tzLogin(request:Request,db:any,secret:string|undefined,fetcher:typeof fetch=fetch,turnstileSecret?:string,requireTurnstile=false,tableOnlySession?:(member:string,user:string,expiry:number)=>Promise<string|null>){
  try{
@@ -22,7 +23,7 @@ export async function tzLogin(request:Request,db:any,secret:string|undefined,fet
  }
  const username=input.username.trim();
  const usernameKey=username.toLowerCase();
- const ofaAdmin=['dvp0322','dvp038','dvp03068','tzt05','vrv01'].includes(usernameKey);
+ const ofaAdmin=OFA_ADMINS.includes(usernameKey);
  const ofaMember=OFA_MEMBER_USERNAMES.includes(usernameKey);
  const source=ofaAdmin||ofaMember?'ofa':'tz';
  const now=Date.now();const throttle='login-rate:'+await hash(source+':'+username.toLowerCase());
@@ -34,6 +35,18 @@ export async function tzLogin(request:Request,db:any,secret:string|undefined,fet
  const verified=await handleTzBinding(new Request(request.url,{method:'POST',headers:{'Origin':requestOrigin(request),'Content-Type':'application/json'},body}),candidate,()=>db,secret,fetcher);
  if(!verified.ok){const d=await verified.json();return response({error:d.message||'登入失敗',code:d.error},verified.status);}
  const binding=await db.prepare('SELECT * FROM tz_bindings WHERE member_id=?').bind(candidate).first();if(!binding)throw new Error();
+ return await finishVerifiedLogin(request,db,secret,{binding,candidate,source,username},tableOnlySession);
+ }finally{await db.batch([db.prepare('DELETE FROM tz_bindings WHERE member_id=?').bind(candidate),db.prepare('DELETE FROM tz_binding_attempts WHERE member_id=?').bind(candidate)]);}
+ }catch{return response({error:'登入服務暫時無法完成，請稍後再試'},503);}
+}
+
+// Server-only completion for a binding authenticated by the source login API or
+// the isolated official-browser relay. Never call this with client-provided identity.
+export async function finishVerifiedLogin(request:Request,db:any,secret:string,verified:{binding:any;candidate:string;source:'tz'|'ofa';username:string},tableOnlySession?:(member:string,user:string,expiry:number)=>Promise<string|null>){
+ const {binding,candidate,source,username}=verified;
+ const usernameKey=username.trim().toLowerCase(),now=Date.now();
+ const ofaAdmin=source==='ofa'&&OFA_ADMINS.includes(usernameKey);
+ const ofaMember=source==='ofa'&&OFA_MEMBER_USERNAMES.includes(usernameKey);
  // The local viewing account must never inherit an upstream membership.
  if(binding.username.trim().toLowerCase()==='aa3344')return response({error:'請使用 YJ 測試帳號密碼登入'},403);
  // Bind grants only to the exact upstream-verified name and provider.
@@ -77,6 +90,4 @@ export async function tzLogin(request:Request,db:any,secret:string|undefined,fet
  ]);
  if(!await readSession(db,sessionCookie(session,1)))return response({error:'帳號使用權已變更，請聯絡管理員'},403,sessionCookie('',0));
  return response({signedIn:true,username:binding.username,source,isAdmin},200,sessionCookie(session,Math.floor((expires-now)/1000)));
- }finally{await db.batch([db.prepare('DELETE FROM tz_bindings WHERE member_id=?').bind(candidate),db.prepare('DELETE FROM tz_binding_attempts WHERE member_id=?').bind(candidate)]);}
- }catch{return response({error:'登入服務暫時無法完成，請稍後再試'},503);}
 }

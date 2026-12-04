@@ -15,6 +15,7 @@
 </header>
 <div id="screen" tabindex="0" aria-label="TZ 官方網站操作畫面"><img id="picture" alt="TZ 官方網站即時畫面" draggable="false"></div>
 <footer>
+ <div class="tools"><button id="scrollUp">向上捲動</button><button id="scrollDown">向下捲動</button></div>
  <div id="keyboardTools" hidden>
   <p class="note">手機操作：先點選上方 TZ 的輸入欄位，再使用下方鍵盤輸入。</p>
   <input id="typing" type="password" aria-label="輸入至已選取的 TZ 官方欄位" placeholder="點選官方欄位後，在此開啟鍵盤" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="256">
@@ -47,7 +48,9 @@
  const textInput=()=>{if(composing)return;const value=typing.value;typing.value='';if(value&&value.length<=256)send({type:'text',text:value});};
  typing.addEventListener('compositionstart',()=>composing=true);typing.addEventListener('compositionend',()=>{composing=false;textInput();});typing.addEventListener('input',textInput);
  typing.addEventListener('keydown',event=>{if(keys.has(event.key)){event.preventDefault();send({type:'key',key:event.key});}});
+ typing.addEventListener('beforeinput',event=>{if(event.inputType==='deleteContentBackward'){event.preventDefault();send({type:'key',key:'Backspace'});}else if(event.inputType==='deleteContentForward'){event.preventDefault();send({type:'key',key:'Delete'});}});
  document.querySelectorAll('[data-key]').forEach(button=>button.onclick=()=>send({type:'key',key:button.dataset.key}));
+ document.getElementById('scrollUp').onclick=()=>send({type:'wheel',x:.5,y:.6,delta:-500});document.getElementById('scrollDown').onclick=()=>send({type:'wheel',x:.5,y:.6,delta:500});
  window.addEventListener('pagehide',()=>{typing.value='';ws.close();if(objectUrl)URL.revokeObjectURL(objectUrl);});
 })();
 </script>

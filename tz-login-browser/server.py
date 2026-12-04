@@ -25,6 +25,28 @@ SAFE_ID = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
 SESSION_ID = re.compile(r"[a-f0-9]{48}\Z")
 KEYS = frozenset(("Backspace", "Delete", "Tab", "Enter", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"))
 HTML = Path(__file__).with_name("player.html").read_text()
+SESSIONS = web.AppKey("tz-login-sessions", dict)
+RESOURCE_TYPES = frozenset(("document", "stylesheet", "image", "media", "font", "script", "texttrack", "xhr", "fetch", "eventsource", "websocket", "manifest", "other"))
+
+
+def public_hostname(url):
+    """Return only a bounded public hostname, never a path, query or credentials."""
+    try:
+        host = urlsplit(url).hostname
+        if not host or len(host) > 253:
+            return None
+        try:
+            address = ipaddress.ip_address(host)
+            return str(address) if address.is_global else None
+        except ValueError:
+            pass
+        if host.endswith((".local", ".internal", ".localhost", ".test", ".invalid", ".example")):
+            return None
+        if not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host):
+            return None
+        return host
+    except (ValueError, TypeError):
+        return None
 
 
 def digest(value):
@@ -87,6 +109,7 @@ class LoginSession:
         self.expires_at = int(time.time() * 1000) + TTL * 1000
         self.state, self.error_code, self.result = "pending", None, None
         self.lock = asyncio.Lock()
+        self.close_lock = asyncio.Lock()
         self.context = self.page = self.cdp = self.viewer = None
         self.tasks = set()
         self.jpeg = None
@@ -94,6 +117,41 @@ class LoginSession:
         self.closed = False
         self.pointer_down = False
         self.initial_view_token = view_token
+        self.main_document_status = None
+        self.blocked_resources = {}
+        self.captcha_error_codes = set()
+
+    def note_blocked(self, url, resource_type):
+        if self.capture:
+            return
+        host = public_hostname(url)
+        if not host:
+            return
+        kind = resource_type if resource_type in RESOURCE_TYPES else "other"
+        key = (host, kind)
+        if key not in self.blocked_resources and len(self.blocked_resources) >= 32:
+            return
+        self.blocked_resources[key] = min(1000, self.blocked_resources.get(key, 0) + 1)
+
+    def note_console(self, message):
+        if self.capture or len(self.captcha_error_codes) >= 16:
+            return
+        try:
+            # Only the public official Turnstile SDK's own numeric error format.
+            # Do not retain console text, arguments, stack traces or script URLs.
+            if public_hostname(message.location.get("url", "")) != "challenges.cloudflare.com":
+                return
+            match = re.match(r"^\[Cloudflare Turnstile\]\s+Error:\s*(\d{6})(?:\b|[.])", message.text)
+            if match:
+                self.captcha_error_codes.add(match.group(1))
+        except (AttributeError, TypeError, ValueError):
+            pass
+
+    def diagnostics(self):
+        return {"mainDocumentStatus": self.main_document_status,
+            "blockedResources": [{"hostname": host, "resourceType": kind, "count": count}
+                for (host, kind), count in sorted(self.blocked_resources.items())],
+            "captchaErrorCodes": sorted(self.captcha_error_codes)}
 
     def alive(self):
         return time.monotonic() < self.end
@@ -101,10 +159,19 @@ class LoginSession:
     def task(self, coroutine):
         task = asyncio.create_task(coroutine)
         self.tasks.add(task)
-        task.add_done_callback(self.tasks.discard)
+        def finished(done):
+            self.tasks.discard(done)
+            if not done.cancelled():
+                # Consume errors without printing upstream URLs or response details.
+                done.exception()
+        task.add_done_callback(finished)
         return task
 
     async def close_browser(self):
+        async with self.close_lock:
+            await self._close_browser()
+
+    async def _close_browser(self):
         if self.closed:
             return
         self.closed = True
@@ -118,7 +185,12 @@ class LoginSession:
             try:
                 await self.context.close()
             except Exception:
-                pass
+                # A failed close must not leave an authenticated orphan context.
+                try:
+                    if self.context.browser:
+                        await self.context.browser.close()
+                except Exception:
+                    pass
         self.context = self.page = self.cdp = None
         self.jpeg = None
         self.frame_event.set()
@@ -146,6 +218,14 @@ class LoginSession:
                     or request.frame != self.page.main_frame or request.redirected_from is not None
                     or response.from_service_worker):
                 return
+            request_headers = await request.all_headers()
+            referer = request_headers.get("referer", "")
+            if (request_headers.get("origin") != "https://www.tz6868.com"
+                    or request_headers.get("sec-fetch-site") != "same-origin"
+                    or not allowed_url(referer, main=True)):
+                await self.fail("source_request_invalid")
+                return
+            request_headers.clear()
             if response.status != 200:
                 await self.fail("source_login_rejected")
                 return
@@ -194,14 +274,22 @@ class LoginSession:
                 request = route.request
                 main = request.is_navigation_request() and request.frame == self.page.main_frame
                 if not allowed_url(request.url, main):
+                    self.note_blocked(request.url, request.resource_type)
                     await route.abort()
                 else:
                     await route.continue_()
             await self.context.route("**/*", route)
+            # HTTP routing does not cover WebSocket connections. Login needs none.
+            async def block_socket(socket):
+                self.note_blocked(socket.url, "websocket")
+                await socket.close()
+            await self.context.route_web_socket("**/*", block_socket)
             self.context.on("page", lambda page: self.task(page.close()) if page != self.page else None)
             self.page.on("download", lambda download: self.task(download.cancel()))
             if self.capture:
                 self.page.on("response", lambda response: self.task(self.capture_response(response)))
+            else:
+                self.page.on("console", self.note_console)
             self.cdp = await self.context.new_cdp_session(self.page)
             async def frame(event):
                 try:
@@ -212,7 +300,9 @@ class LoginSession:
                 except Exception:
                     pass
             self.cdp.on("Page.screencastFrame", lambda event: self.task(frame(event)))
-            await self.page.goto(ENTRY, wait_until="domcontentloaded", timeout=30000)
+            navigation = await self.page.goto(ENTRY, wait_until="domcontentloaded", timeout=30000)
+            if not self.capture and navigation and allowed_url(navigation.url, main=True) and type(navigation.status) is int and 100 <= navigation.status <= 599:
+                self.main_document_status = navigation.status
             await self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 78,
                 "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 2})
             image = await self.cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 78})
@@ -245,7 +335,7 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
             return web.json_response({"errorCode": "service_unavailable"}, status=503)
 
     app = web.Application(middlewares=[errors], client_max_size=4096)
-    app["sessions"] = sessions
+    app[SESSIONS] = sessions
 
     def server_auth(request):
         auth = request.headers.get("Authorization", "")
@@ -261,12 +351,14 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
 
     async def headers(request, response):
         response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
-            "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; connect-src 'self' wss://" + parsed.netloc + "; frame-ancestors https://arena-sports-board.onrender.com; base-uri 'none'; form-action 'none'"})
     app.on_response_prepare.append(headers)
 
     async def health(_request):
-        return web.json_response({"ready": runtime["ready"], "mode": "official-login" if capture else "verification-probe"}, status=200 if runtime["ready"] else 503)
+        connected = not start_browser or bool(runtime["browser"] and runtime["browser"].is_connected())
+        ready = runtime["ready"] and connected
+        return web.json_response({"ready": ready, "mode": "official-login" if capture else "verification-probe"}, status=200 if ready else 503)
 
     async def create(request):
         server_auth(request)
@@ -280,7 +372,7 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                 or not isinstance(exchange, str) or not SAFE_ID.fullmatch(exchange) or len(exchange) < 32):
             raise web.HTTPBadRequest()
         async with registry_lock:
-            if len(sessions) >= MAX_RECORDS or sum((s.state == "pending" and s.alive()) or s.context is not None for s in sessions.values()) >= MAX_SESSIONS:
+            if len(sessions) >= MAX_RECORDS or sum(s.state == "pending" or s.context is not None for s in sessions.values()) >= MAX_SESSIONS:
                 raise web.HTTPTooManyRequests(headers={"Retry-After": "15"})
             if any(s.attempt_id == attempt for s in sessions.values()):
                 raise web.HTTPConflict()
@@ -294,10 +386,13 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
 
     async def status(request):
         session = session_for(request)
+        if session.state in ("consumed", "cancelled", "expired"):
+            raise web.HTTPGone()
         if not session.alive():
             await session.fail("expired")
             raise web.HTTPGone()
-        return web.json_response({"status": session.state, **({"errorCode": session.error_code} if session.error_code else {})})
+        return web.json_response({"status": session.state, **({"errorCode": session.error_code} if session.error_code else {}),
+            **({"diagnostics": session.diagnostics()} if not capture else {})})
 
     async def consume(request):
         session = session_for(request)
@@ -308,16 +403,16 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
             if session.state != "ready" or not session.result:
                 raise web.HTTPConflict()
             result, session.result, session.state = session.result, None, "consumed"
-            sessions.pop(session.id, None)
         await session.close_browser()
+        sessions.pop(session.id, None)
         return web.json_response(result)
 
     async def delete(request):
         session = session_for(request)
         async with session.lock:
             session.result, session.state = None, "cancelled"
-            sessions.pop(session.id, None)
         await session.close_browser()
+        sessions.pop(session.id, None)
         return web.Response(status=204)
 
     async def view(request):
@@ -399,6 +494,12 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
         finally:
+            if session.pointer_down and session.page:
+                try:
+                    await session.page.mouse.up()
+                except Exception:
+                    pass
+                session.pointer_down = False
             if session.viewer is ws:
                 session.viewer = None
             await ws.close()
@@ -417,9 +518,9 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                 await asyncio.sleep(.5)
                 for sid, session in list(sessions.items()):
                     if not session.alive():
-                        sessions.pop(sid, None)
                         session.result, session.state = None, "expired"
                         await session.close_browser()
+                        sessions.pop(sid, None)
         task = asyncio.create_task(expire())
         try:
             yield
