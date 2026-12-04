@@ -24,6 +24,9 @@ HOSTS = frozenset(("www.tz6868.com", "tz6868.com", "challenges.cloudflare.com",
 WIDTH, HEIGHT = 1100, 820
 TTL, RESULT_TTL, MAX_SESSIONS, MAX_RECORDS = 180, 30, 1, 16
 RESPONSE_LIMIT = 128 * 1024
+FRAME_INTERVAL, FRAME_TIMEOUT, FRAME_ACK_TIMEOUT = 1.0, 10.0, 15.0
+FRAME_BYTES_LIMIT = 2 * 1024 * 1024
+CLEANUP_TIMEOUT = 10.0
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
 SESSION_ID = re.compile(r"[a-f0-9]{48}\Z")
 KEYS = frozenset(("Backspace", "Delete", "Tab", "Enter", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"))
@@ -112,11 +115,13 @@ class LoginSession:
         self.expires_at = int(time.time() * 1000) + TTL * 1000
         self.state, self.error_code, self.result = "pending", None, None
         self.lock = asyncio.Lock()
-        self.close_lock = asyncio.Lock()
+        self.close_task = self.context_pending = None
+        self.browser, self.cleanup_failed = None, False
         self.context = self.page = self.cdp = self.viewer = None
         self.tasks = set()
-        self.jpeg = None
-        self.frame_event = asyncio.Event()
+        self.page_ready = asyncio.Event()
+        self.frame_ready = asyncio.Event()
+        self.awaiting_frame_ready = True
         self.closed = False
         self.pointer_down = False
         self.initial_view_token = view_token
@@ -159,6 +164,11 @@ class LoginSession:
     def alive(self):
         return time.monotonic() < self.end
 
+    def occupies_browser(self):
+        return (self.state == "pending" or self.cleanup_failed or self.context is not None
+            or self.context_pending is not None
+            or (self.close_task is not None and not self.close_task.done()))
+
     def task(self, coroutine):
         task = asyncio.create_task(coroutine)
         self.tasks.add(task)
@@ -171,38 +181,97 @@ class LoginSession:
         return task
 
     async def close_browser(self):
-        async with self.close_lock:
-            await self._close_browser()
+        # A cancelled HTTP/WS handler must not cancel resource cleanup halfway.
+        if self.close_task is None:
+            self.closed = True
+            self.close_task = asyncio.create_task(self._close_browser(asyncio.current_task()))
+        await asyncio.shield(self.close_task)
 
-    async def _close_browser(self):
-        if self.closed:
-            return
-        self.closed = True
-        current = asyncio.current_task()
-        others = [task for task in self.tasks if task is not current]
+    async def _close_browser(self, initiator):
+        others = [task for task in self.tasks if task is not initiator]
         for task in others:
             task.cancel()
         if others:
             await asyncio.gather(*others, return_exceptions=True)
-        if self.context:
+        try:
+            # new_context can finish after its Python caller is cancelled.
+            if self.context is None and self.context_pending is not None:
+                self.context = await asyncio.wait_for(asyncio.shield(self.context_pending), CLEANUP_TIMEOUT)
+            if self.context:
+                await asyncio.wait_for(self.context.close(), CLEANUP_TIMEOUT)
+        except Exception:
+            # Close the owning browser if a context cannot be released. If that
+            # also fails, keep its capacity reserved and fail the health check.
             try:
-                await self.context.close()
+                browser = self.browser or (self.context.browser if self.context else None)
+                if browser is None:
+                    raise RuntimeError("browser_cleanup_unavailable")
+                await asyncio.wait_for(browser.close(), CLEANUP_TIMEOUT)
+                if self.context_pending and not self.context_pending.done():
+                    self.context_pending.cancel()
+                if self.context_pending:
+                    await asyncio.gather(self.context_pending, return_exceptions=True)
             except Exception:
-                # A failed close must not leave an authenticated orphan context.
-                try:
-                    if self.context.browser:
-                        await self.context.browser.close()
-                except Exception:
-                    pass
-        self.context = self.page = self.cdp = None
-        self.jpeg = None
-        self.frame_event.set()
+                self.cleanup_failed = True
+        if self.cdp:
+            try:
+                await asyncio.wait_for(self.cdp.detach(), CLEANUP_TIMEOUT)
+            except Exception:
+                pass
+        if not self.cleanup_failed:
+            self.context = self.context_pending = self.browser = None
+        self.page = self.cdp = None
+        self.page_ready.set()
+        self.frame_ready.set()
         if self.viewer:
             try:
-                await self.viewer.close(code=1000)
+                await asyncio.wait_for(self.viewer.close(code=1000), CLEANUP_TIMEOUT)
             except Exception:
                 pass
             self.viewer = None
+
+    def acknowledge_frame(self):
+        # One existing producer consumes this event. Acknowledgements never
+        # create capture tasks or accumulate credit for future frames.
+        if self.awaiting_frame_ready and not self.closed:
+            self.awaiting_frame_ready = False
+            self.frame_ready.set()
+
+    async def stream_frames(self, ws):
+        next_capture = 0.0
+        try:
+            await asyncio.wait_for(self.page_ready.wait(), max(.1, self.end - time.monotonic()))
+            while self.alive() and self.state == "pending" and not self.closed:
+                await asyncio.wait_for(self.frame_ready.wait(), FRAME_ACK_TIMEOUT)
+                self.frame_ready.clear()
+                delay = next_capture - time.monotonic()
+                if delay > 0:
+                    await asyncio.sleep(delay)
+                if not self.alive() or self.state != "pending" or self.closed:
+                    return
+                next_capture = time.monotonic() + FRAME_INTERVAL
+                # Only one screenshot command and one image can exist at once.
+                # No screencast runs while the viewer is disconnected or slow.
+                image = await asyncio.wait_for(self.cdp.send("Page.captureScreenshot",
+                    {"format": "jpeg", "quality": 70, "captureBeyondViewport": False}), FRAME_TIMEOUT)
+                encoded = image.get("data")
+                if not isinstance(encoded, str) or len(encoded) > (FRAME_BYTES_LIMIT + 2) // 3 * 4:
+                    raise ValueError("frame_too_large")
+                jpeg = base64.b64decode(encoded, validate=True)
+                image = encoded = None
+                if len(jpeg) > FRAME_BYTES_LIMIT:
+                    raise ValueError("frame_too_large")
+                if self.closed or self.state != "pending":
+                    return
+                self.awaiting_frame_ready = True
+                await asyncio.wait_for(ws.send_bytes(jpeg), FRAME_TIMEOUT)
+                jpeg = None
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Cancelling a CDP await does not cancel Chrome's screenshot command.
+            # Close the context; never retry another capture in this context.
+            await self.fail("viewer_unavailable")
 
     async def fail(self, code):
         async with self.lock:
@@ -267,8 +336,11 @@ class LoginSession:
 
     async def open(self, browser):
         try:
-            self.context = await browser.new_context(viewport={"width": WIDTH, "height": HEIGHT},
-                locale="zh-TW", accept_downloads=False, service_workers="block")
+            self.browser = browser
+            self.context_pending = asyncio.create_task(browser.new_context(viewport={"width": WIDTH, "height": HEIGHT},
+                locale="zh-TW", accept_downloads=False, service_workers="block"))
+            self.context = await asyncio.shield(self.context_pending)
+            self.context_pending = None
             if not self.alive() or self.closed:
                 await self.context.close()
                 return
@@ -294,23 +366,10 @@ class LoginSession:
             else:
                 self.page.on("console", self.note_console)
             self.cdp = await self.context.new_cdp_session(self.page)
-            async def frame(event):
-                try:
-                    if not self.closed and self.alive():
-                        self.jpeg = base64.b64decode(event["data"])
-                        self.frame_event.set()
-                    await self.cdp.send("Page.screencastFrameAck", {"sessionId": event["sessionId"]})
-                except Exception:
-                    pass
-            self.cdp.on("Page.screencastFrame", lambda event: self.task(frame(event)))
             navigation = await self.page.goto(ENTRY, wait_until="domcontentloaded", timeout=30000)
             if not self.capture and navigation and allowed_url(navigation.url, main=True) and type(navigation.status) is int and 100 <= navigation.status <= 599:
                 self.main_document_status = navigation.status
-            await self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 78,
-                "maxWidth": WIDTH, "maxHeight": HEIGHT, "everyNthFrame": 2})
-            image = await self.cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 78})
-            self.jpeg = base64.b64decode(image["data"])
-            self.frame_event.set()
+            self.page_ready.set()
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -360,7 +419,7 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
 
     async def health(_request):
         connected = not start_browser or bool(runtime["browser"] and runtime["browser"].is_connected())
-        ready = runtime["ready"] and connected
+        ready = runtime["ready"] and connected and not any(s.cleanup_failed for s in sessions.values())
         return web.json_response({"ready": ready, "mode": "official-login" if capture else "verification-probe"}, status=200 if ready else 503)
 
     async def create(request):
@@ -375,7 +434,7 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                 or not isinstance(exchange, str) or not SAFE_ID.fullmatch(exchange) or len(exchange) < 32):
             raise web.HTTPBadRequest()
         async with registry_lock:
-            if len(sessions) >= MAX_RECORDS or sum(s.state == "pending" or s.context is not None for s in sessions.values()) >= MAX_SESSIONS:
+            if len(sessions) >= MAX_RECORDS or sum(s.occupies_browser() for s in sessions.values()) >= MAX_SESSIONS:
                 raise web.HTTPTooManyRequests(headers={"Retry-After": "15"})
             if any(s.attempt_id == attempt for s in sessions.values()):
                 raise web.HTTPConflict()
@@ -407,6 +466,8 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                 raise web.HTTPConflict()
             result, session.result, session.state = session.result, None, "consumed"
         await session.close_browser()
+        if session.cleanup_failed:
+            raise web.HTTPServiceUnavailable()
         sessions.pop(session.id, None)
         return web.json_response(result)
 
@@ -415,6 +476,8 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
         async with session.lock:
             session.result, session.state = None, "cancelled"
         await session.close_browser()
+        if session.cleanup_failed:
+            raise web.HTTPServiceUnavailable()
         sessions.pop(session.id, None)
         return web.Response(status=204)
 
@@ -430,22 +493,12 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                 or session.state != "pending" or not same_secret(protocols[1], session.view_hash)):
             raise web.HTTPUnauthorized()
         async with session.lock:
-            if session.viewer:
+            if session.viewer or session.closed or session.state != "pending" or not session.alive():
                 raise web.HTTPConflict()
             ws = web.WebSocketResponse(protocols=("tz-login",), max_msg_size=4096, heartbeat=20)
             session.viewer = ws
         try:
             await ws.prepare(request)
-            async def frames():
-                while session.alive() and session.state == "pending" and not session.closed:
-                    try:
-                        await asyncio.wait_for(session.frame_event.wait(), 1)
-                    except asyncio.TimeoutError:
-                        continue
-                    session.frame_event.clear()
-                    if session.jpeg:
-                        await ws.send_bytes(session.jpeg)
-                    await asyncio.sleep(.08)
             async def inputs():
                 window, count = time.monotonic(), 0
                 async for message in ws:
@@ -453,15 +506,20 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                         return
                     if message.type != WSMsgType.TEXT:
                         continue
-                    now = time.monotonic()
-                    if now - window >= 1:
-                        window, count = now, 0
-                    count += 1
-                    if count > 60:
-                        continue
                     try:
                         data = json.loads(message.data)
                         kind = data.get("type")
+                        # Display acknowledgements are not user input. Dropping
+                        # one after a burst of wheel events would stall both ends.
+                        if kind == "frame-ready":
+                            session.acknowledge_frame()
+                            continue
+                        now = time.monotonic()
+                        if now - window >= 1:
+                            window, count = now, 0
+                        count += 1
+                        if count > 60:
+                            continue
                         page = session.page
                         if not page:
                             continue
@@ -489,7 +547,7 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                                 session.pointer_down = False
                     except (ValueError, TypeError, AttributeError):
                         continue
-            tasks = [asyncio.create_task(frames()), asyncio.create_task(inputs())]
+            tasks = [session.task(session.stream_frames(ws)), session.task(inputs())]
             try:
                 await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             finally:
@@ -497,6 +555,9 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
         finally:
+            # A closed viewer cannot complete this attempt. Release its context
+            # immediately instead of retaining Chrome until the 180-second TTL.
+            await session.fail("viewer_disconnected")
             if session.pointer_down and session.page:
                 try:
                     await session.page.mouse.up()
@@ -523,7 +584,8 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                     if not session.alive():
                         session.result, session.state = None, "expired"
                         await session.close_browser()
-                        sessions.pop(sid, None)
+                        if not session.cleanup_failed:
+                            sessions.pop(sid, None)
         task = asyncio.create_task(expire())
         try:
             yield

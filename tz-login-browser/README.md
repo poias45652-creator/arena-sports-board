@@ -25,8 +25,12 @@ Docker context 使用本資料夾；健康檢查路徑 `/health`。同時最多�
 
 viewer 只得到影像與輸入能力，不能讀取交換結果。正式登入回應只接受同一瀏覽器頁面由固定官方 HTTPS 登入端點回覆的成功結果；不接受前端自報登入狀態或任意來源 token。
 
+畫面採單張請求方式傳輸：viewer 連線及每張圖片解碼完成後送 `frame-ready`，伺服器每秒最多擷取一張，沒有 viewer 時不擷取。單一 producer 不累積 ACK 或截圖佇列；圖片最多 2 MiB，截圖／傳輸逾時 10 秒、等待 ACK 逾時 15 秒即關閉該視窗。關窗會釋放圖片 URL、CDP 與瀏覽器 context，清理不受請求取消影響；清理完成前不接下一個登入視窗。這只限制自家畫面傳輸，沒有改變 TZ 頁面或人機驗證。
+
 ## 驗證
 
 `python -m unittest -v test_server.py`
+
+前端圖片資源測試：`node --test test_player.mjs`（Node.js 內建測試，不需另裝套件）。
 
 Docker 建置也會執行上述測試，任一失敗即停止建置。單元測試使用合成資料及模擬瀏覽器，不使用真實帳號。診斷不保存完整網址、headers、request body、console 原文、Cookie 或 token，也不讀取隱藏頁面內容。正常 Render Chromium 是否能通過官方驗證，以及成功登入的來源回應格式，仍須獨立人工實測。無法完成官方驗證時停止，不更換指紋、複製 clearance 或繞過限制。

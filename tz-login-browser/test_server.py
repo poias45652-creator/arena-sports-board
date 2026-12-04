@@ -3,7 +3,7 @@ import base64
 import json
 import time
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace
 
 from aiohttp import WSServerHandshakeError
@@ -197,6 +197,73 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ws.protocol, "tz-login")
         await ws.close()
 
+    async def test_cancel_during_context_creation_keeps_capacity_until_closed(self):
+        created = await self.create()
+        session = self.app[SESSIONS][created["id"]]
+        entered, release = asyncio.Event(), asyncio.Event()
+        context = SimpleNamespace(close=AsyncMock())
+        async def creating(**_kwargs):
+            entered.set()
+            await release.wait()
+            return context
+        browser = SimpleNamespace(new_context=creating)
+        session.task(session.open(browser))
+        await asyncio.wait_for(entered.wait(), 1)
+        closing = asyncio.create_task(session.fail("cancelled_fixture"))
+        await asyncio.sleep(0)
+        self.assertIsNone(session.context)
+        self.assertTrue(session.occupies_browser())
+        blocked = await self.client.post("/sessions", headers=self.headers(),
+            json={"username": "member1", "attemptId": "b" * 32, "exchangeSecret": EXCHANGE})
+        self.assertEqual(blocked.status, 429)
+        closing.cancel()
+        await asyncio.gather(closing, return_exceptions=True)
+        release.set()
+        await session.close_browser()
+        context.close.assert_awaited_once()
+        self.assertFalse(session.occupies_browser())
+        await self.create(attempt="b" * 32)
+
+    async def test_viewer_disconnect_releases_browser_before_ttl(self):
+        created = await self.create()
+        session = self.app[SESSIONS][created["id"]]
+        context = SimpleNamespace(close=AsyncMock())
+        session.context = context
+        ws = await self.client.ws_connect("/s/" + created["id"] + "/live", headers={"Origin": ORIGIN},
+            protocols=("tz-login", created["viewToken"]))
+        await ws.close()
+        for _ in range(30):
+            if session.close_task and session.close_task.done():
+                break
+            await asyncio.sleep(.01)
+        self.assertEqual(session.state, "failed")
+        self.assertEqual(session.error_code, "viewer_disconnected")
+        context.close.assert_awaited_once()
+        self.assertIsNone(session.context)
+
+    async def test_live_stream_sends_one_frame_per_viewer_ack(self):
+        created = await self.create()
+        session = self.app[SESSIONS][created["id"]]
+        session.context = SimpleNamespace(close=AsyncMock())
+        session.cdp = SimpleNamespace(send=AsyncMock(return_value={"data": "aW1hZ2U="}), detach=AsyncMock())
+        session.page_ready.set()
+        cdp = session.cdp
+        with patch("server.FRAME_INTERVAL", .03):
+            ws = await self.client.ws_connect("/s/" + created["id"] + "/live", headers={"Origin": ORIGIN},
+                protocols=("tz-login", created["viewToken"]))
+            await ws.send_json({"type": "frame-ready"})
+            self.assertEqual(await ws.receive_bytes(timeout=1), b"image")
+            with self.assertRaises(asyncio.TimeoutError):
+                await ws.receive(timeout=.05)
+            self.assertEqual(cdp.send.await_count, 1)
+            # A scroll/input burst must not consume the display control ACK.
+            for _ in range(80):
+                await ws.send_json({"type": "pointer", "action": "move", "x": .5, "y": .5})
+            await ws.send_json({"type": "frame-ready"})
+            self.assertEqual(await ws.receive_bytes(timeout=1), b"image")
+            self.assertEqual(cdp.send.await_count, 2)
+            await ws.close()
+
     async def test_failure_is_scoped_to_one_exchange(self):
         one = await self.create()
         session = self.app[SESSIONS][one["id"]]
@@ -209,6 +276,136 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
 
 class BrowserTests(unittest.IsolatedAsyncioTestCase):
+    def streaming_session(self, send=None):
+        session = LoginSession("member1", ATTEMPT, EXCHANGE, capture=False)
+        session.context = SimpleNamespace(close=AsyncMock())
+        session.cdp = SimpleNamespace(send=send or AsyncMock(return_value={"data": "aW1hZ2U="}), detach=AsyncMock())
+        session.page_ready.set()
+        ws = SimpleNamespace(send_bytes=AsyncMock(), close=AsyncMock())
+        session.viewer = ws
+        return session, ws
+
+    async def test_frames_wait_for_decoding_ack_and_ignore_ack_flood(self):
+        session, ws = self.streaming_session()
+        cdp = session.cdp
+        times = []
+        first, second = asyncio.Event(), asyncio.Event()
+        async def sent(_image):
+            times.append(time.monotonic())
+            (first if len(times) == 1 else second).set()
+        ws.send_bytes.side_effect = sent
+        with patch("server.FRAME_INTERVAL", .08):
+            stream = session.task(session.stream_frames(ws))
+            for _ in range(100):
+                session.acknowledge_frame()
+            await asyncio.wait_for(first.wait(), 1)
+            await asyncio.sleep(.02)
+            self.assertEqual(cdp.send.await_count, 1)
+            for _ in range(100):
+                session.acknowledge_frame()
+            await asyncio.wait_for(second.wait(), 1)
+            self.assertGreaterEqual(times[1] - times[0], .07)
+            await asyncio.sleep(.02)
+            self.assertEqual(cdp.send.await_count, 2)
+            await session.fail("test_complete")
+            await asyncio.gather(stream, return_exceptions=True)
+
+    async def test_capture_in_flight_does_not_accept_advance_credit(self):
+        entered, release, sent = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        async def capture(*_args):
+            entered.set()
+            await release.wait()
+            return {"data": "aW1hZ2U="}
+        session, ws = self.streaming_session(AsyncMock(side_effect=capture))
+        cdp = session.cdp
+        ws.send_bytes.side_effect = lambda _image: sent.set()
+        with patch("server.FRAME_INTERVAL", .01):
+            stream = session.task(session.stream_frames(ws))
+            session.acknowledge_frame()
+            await asyncio.wait_for(entered.wait(), 1)
+            for _ in range(100):
+                session.acknowledge_frame()
+            release.set()
+            await asyncio.wait_for(sent.wait(), 1)
+            await asyncio.sleep(.03)
+            self.assertEqual(cdp.send.await_count, 1)
+            await session.fail("test_complete")
+            await asyncio.gather(stream, return_exceptions=True)
+
+    async def test_ack_timeout_releases_context_without_capturing(self):
+        session, ws = self.streaming_session()
+        context, cdp = session.context, session.cdp
+        with patch("server.FRAME_ACK_TIMEOUT", .01):
+            await session.stream_frames(ws)
+        self.assertEqual(session.state, "failed")
+        cdp.send.assert_not_awaited()
+        context.close.assert_awaited_once()
+        cdp.detach.assert_awaited_once()
+
+    async def test_capture_timeout_closes_instead_of_retrying(self):
+        async def blocked_capture(*_args):
+            await asyncio.Event().wait()
+        session, ws = self.streaming_session(AsyncMock(side_effect=blocked_capture))
+        context, cdp = session.context, session.cdp
+        session.acknowledge_frame()
+        with patch("server.FRAME_TIMEOUT", .01):
+            await session.stream_frames(ws)
+        self.assertEqual(session.state, "failed")
+        self.assertEqual(cdp.send.await_count, 1)
+        context.close.assert_awaited_once()
+        ws.send_bytes.assert_not_awaited()
+
+    async def test_cancelled_close_caller_does_not_abandon_cleanup(self):
+        session, _ws = self.streaming_session()
+        entered, release = asyncio.Event(), asyncio.Event()
+        async def closing():
+            entered.set()
+            await release.wait()
+        context = session.context
+        context.close.side_effect = closing
+        caller = asyncio.create_task(session.close_browser())
+        await asyncio.wait_for(entered.wait(), 1)
+        caller.cancel()
+        await asyncio.gather(caller, return_exceptions=True)
+        self.assertFalse(session.close_task.done())
+        release.set()
+        await session.close_browser()
+        context.close.assert_awaited_once()
+        self.assertIsNone(session.context)
+
+    async def test_slow_context_cleanup_closes_owning_browser(self):
+        session, _ws = self.streaming_session()
+        async def never_closes():
+            await asyncio.Event().wait()
+        browser = SimpleNamespace(close=AsyncMock())
+        session.context.browser = browser
+        session.context.close.side_effect = never_closes
+        with patch("server.CLEANUP_TIMEOUT", .01):
+            await session.close_browser()
+        browser.close.assert_awaited_once()
+        self.assertFalse(session.cleanup_failed)
+        self.assertIsNone(session.context)
+
+    async def test_failed_browser_cleanup_keeps_capacity_reserved(self):
+        session, _ws = self.streaming_session()
+        session.state = "failed"
+        context = session.context
+        context.close.side_effect = RuntimeError("synthetic-close-failure")
+        context.browser = SimpleNamespace(close=AsyncMock(side_effect=RuntimeError("synthetic-browser-failure")))
+        await session.close_browser()
+        self.assertTrue(session.cleanup_failed)
+        self.assertTrue(session.occupies_browser())
+        self.assertIs(session.context, context)
+
+    async def test_viewer_failure_cannot_overwrite_verified_login(self):
+        session, _ws = self.streaming_session()
+        result = {"username": "member1", "token": "synthetic-source-token"}
+        session.state, session.result = "ready", result
+        await session.fail("viewer_disconnected")
+        self.assertEqual(session.state, "ready")
+        self.assertIs(session.result, result)
+        await session.close_browser()
+
     def source_response(self, session, *, username="member1", origin="https://www.tz6868.com", frame=None, worker=False):
         session.context = SimpleNamespace(close=AsyncMock())
         main_frame = object()
@@ -265,9 +462,12 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_probe_never_registers_login_response_capture(self):
         events = []
+        commands = []
         class Cdp:
             def on(self, *_args): pass
-            async def send(self, method, *_args): return {"data": "aW1hZ2U="} if method == "Page.captureScreenshot" else {}
+            async def send(self, method, *_args):
+                commands.append(method)
+                return {}
         class Page:
             main_frame = object()
             def on(self, event, _handler): events.append(event)
@@ -283,6 +483,7 @@ class BrowserTests(unittest.IsolatedAsyncioTestCase):
         session = LoginSession("member1", ATTEMPT, EXCHANGE, capture=False)
         await session.open(browser)
         self.assertNotIn("response", events)
+        self.assertEqual(commands, [])
         self.assertEqual(session.state, "pending")
         await session.close_browser()
 

@@ -31,12 +31,30 @@
  const token=location.hash.slice(1);history.replaceState(null,'',location.pathname);
  if(!/^[a-f0-9]{64}$/.test(token)){status.textContent='此驗證連結無效，請回星準重新開始。';return;}
  const ws=new WebSocket('wss://'+location.host+location.pathname+'/live',['tz-login',token]);ws.binaryType='blob';
- let objectUrl,pressed=false,lastMove=0,composing=false;
+ let objectUrl=null,pendingUrl=null,viewerClosed=false,pressed=false,lastMove=0,composing=false;
  const send=value=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(value));};
- ws.onopen=()=>{status.textContent=capture?'已連線，請在官方畫面完成驗證及登入。':'已連線，請確認官方驗證畫面能正常操作。';};
- ws.onmessage=event=>{if(!(event.data instanceof Blob))return;const next=URL.createObjectURL(event.data);picture.onload=()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=next;};picture.src=next;};
+ const closeFrames=()=>{
+  viewerClosed=true;picture.onload=picture.onerror=null;
+  if(pendingUrl)URL.revokeObjectURL(pendingUrl);
+  if(objectUrl)URL.revokeObjectURL(objectUrl);
+  pendingUrl=objectUrl=null;picture.removeAttribute('src');
+ };
+ const finishFrame=(next,loaded)=>{
+  if(viewerClosed||pendingUrl!==next)return;
+  picture.onload=picture.onerror=null;pendingUrl=null;
+  if(objectUrl)URL.revokeObjectURL(objectUrl);
+  objectUrl=loaded?next:null;
+  if(!loaded){URL.revokeObjectURL(next);picture.removeAttribute('src');}
+  send({type:'frame-ready'});
+ };
+ ws.onopen=()=>{if(viewerClosed)return;status.textContent=capture?'已連線，請在官方畫面完成驗證及登入。':'已連線，請確認官方驗證畫面能正常操作。';send({type:'frame-ready'});};
+ ws.onmessage=event=>{
+  if(viewerClosed||pendingUrl||!(event.data instanceof Blob))return;
+  const next=URL.createObjectURL(event.data);pendingUrl=next;
+  picture.onload=()=>finishFrame(next,true);picture.onerror=()=>finishFrame(next,false);picture.src=next;
+ };
  ws.onerror=()=>{status.textContent='驗證視窗連線失敗，請回星準重新開始。';};
- ws.onclose=()=>{status.textContent='驗證視窗已關閉，請回星準查看結果或重新開始。';typing.disabled=true;document.querySelectorAll('button').forEach(button=>button.disabled=true);};
+ ws.onclose=()=>{closeFrames();status.textContent='驗證視窗已關閉，請回星準查看結果或重新開始。';typing.disabled=true;document.querySelectorAll('button').forEach(button=>button.disabled=true);};
  const point=event=>{const rect=picture.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y:Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height))};};
  screen.addEventListener('pointerdown',event=>{if(event.isPrimary===false||event.button!==0)return;event.preventDefault();screen.focus({preventScroll:true});screen.setPointerCapture(event.pointerId);pressed=true;send({type:'pointer',action:'down',...point(event)});});
  screen.addEventListener('pointermove',event=>{if(!pressed||performance.now()-lastMove<30)return;lastMove=performance.now();send({type:'pointer',action:'move',...point(event)});});
@@ -51,7 +69,7 @@
  typing.addEventListener('beforeinput',event=>{if(event.inputType==='deleteContentBackward'){event.preventDefault();send({type:'key',key:'Backspace'});}else if(event.inputType==='deleteContentForward'){event.preventDefault();send({type:'key',key:'Delete'});}});
  document.querySelectorAll('[data-key]').forEach(button=>button.onclick=()=>send({type:'key',key:button.dataset.key}));
  document.getElementById('scrollUp').onclick=()=>send({type:'wheel',x:.5,y:.6,delta:-500});document.getElementById('scrollDown').onclick=()=>send({type:'wheel',x:.5,y:.6,delta:500});
- window.addEventListener('pagehide',()=>{typing.value='';ws.close();if(objectUrl)URL.revokeObjectURL(objectUrl);});
+ window.addEventListener('pagehide',()=>{typing.value='';closeFrames();ws.close();});
 })();
 </script>
 </html>
