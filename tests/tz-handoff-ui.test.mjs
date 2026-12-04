@@ -42,7 +42,8 @@ const LoginPage = (await import(moduleUrl(replaceImports(
     './turnstile-widget':moduleUrl('export default "TurnstileWidget";'),
     './tz-browser-login':moduleUrl('export default "TzBrowserLogin";'),
     './tz-handoff':moduleUrl('export default "TzHandoff";'),
-    './tz-handoff':moduleUrl('export default "TzHandoff";'),
+    './tz-bookmark':moduleUrl('export default "TzBookmark"; export const BookmarkSetup="BookmarkSetup";'),
+    './tz-bookmark-controller':moduleUrl('export const PRODUCTION_TZ_BOOKMARK_ORIGIN="https://arena-sports-board.onrender.com";'),
     './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
   },
 )))).default;
@@ -218,8 +219,9 @@ test('pagehide cancels and back-forward restoration clears the old pairing',asyn
   assert.deepEqual(calls,['DELETE']);assert.equal(message,'登入配對已中斷，請重新開始。');ui.unmount();
 });
 
-async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler}={}) {
+async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',method='bookmark'}={}) {
   const browser=setup(t),calls=[];
+  window.location.origin=origin;window.top=window;
   globalThis.fetch=async(path,options={})=>{
     calls.push({path,...options});
     if(options.method==='POST') {
@@ -236,6 +238,7 @@ async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled
   const ui=renderer(LoginPage);ui.render();await flush();
   nodes(ui.render()).find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:username}});
   ui.render();await flush();let tree=nodes(ui.render());
+  if(method==='helper'){tree.find(node=>node.type==='BookmarkSetup').props.onUseHelper();tree=nodes(ui.render());}
   for(const node of tree.filter(node=>node.type==='TurnstileWidget'))node.props.onToken(node.props.source==='tz'?'official-captcha-fixture':'site-captcha-fixture');
   const password=tree.find(node=>node.type==='Input'&&node.props.id==='login-password');
   if(password)password.props.onChange({target:{value:'password-fixture'}});
@@ -243,20 +246,19 @@ async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled
   return {ui,calls,browser,tree,submit:()=>tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}})};
 }
 
-test('handoff takes priority over the browser relay but retains the site CAPTCHA',async t=>{
+test('bookmark handoff takes priority over the browser relay but retains the site CAPTCHA',async t=>{
   const page=await preparedPage(t,{browserEnabled:true});
   assert.equal(page.tree.some(node=>node.type==='Input'&&node.props.id==='login-password'),false);
   assert.equal(page.tree.some(node=>node.type==='TurnstileWidget'&&node.props.source==='tz'),false);
   assert.equal(page.calls.some(call=>call.path==='/api/tz-login-config'),false);
   assert.equal(page.tree.filter(node=>node.type==='TurnstileWidget').length,1);
-  assert.ok(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-helper.zip'));
-  assert.ok(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-safari.user.js'));
-  assert.match(JSON.stringify(page.tree),/手機流程尚待真機驗收/);
+  assert.ok(page.tree.some(node=>node.type==='BookmarkSetup'&&node.props.supported===true));
+  assert.equal(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-helper.zip'),false);
   await page.submit();
   const post=page.calls.find(call=>call.method==='POST');
   assert.equal(post.path,'/api/tz-handoff');
   assert.deepEqual(JSON.parse(post.body),{username:'fixture-tz',turnstileToken:'site-captcha-fixture',portal:true});
-  const handoff=nodes(page.ui.render()).find(node=>node.type==='TzHandoff');
+  const handoff=nodes(page.ui.render()).find(node=>node.type==='TzBookmark');
   assert.equal(handoff.props.session.pairSecret,PAIR_SECRET);
   assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzBrowserLogin'),false);
   await handoff.props.onComplete({signedIn:true,source:'tz',platforms:true});
@@ -272,7 +274,7 @@ for(const [username,enabled,browserEnabled,endpoint,dialog] of [
   test(`inactive/non-TZ handoff leaves existing routing intact: ${username}/${enabled}/${browserEnabled}`,async t=>{
     const page=await preparedPage(t,{username,enabled,browserEnabled});await page.submit();
     assert.equal(page.calls.find(call=>call.method==='POST').path,endpoint);
-    assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzHandoff'),false);
+    assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzHandoff'||node.type==='TzBookmark'),false);
     if(dialog)assert.ok(nodes(page.ui.render()).some(node=>node.type===dialog));
     page.ui.unmount();
   });
@@ -284,14 +286,14 @@ test('two submits before rendering create only one pairing',async t=>{
   const first=page.submit(),second=page.submit();
   assert.equal(page.calls.filter(call=>call.method==='POST').length,1);
   release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000}));
-  await Promise.all([first,second]);assert.ok(nodes(page.ui.render()).some(node=>node.type==='TzHandoff'));page.ui.unmount();
+  await Promise.all([first,second]);assert.ok(nodes(page.ui.render()).some(node=>node.type==='TzBookmark'));page.ui.unmount();
 });
 
 test('invalid pairing secret or overlong lifetime is cancelled and never shown',async t=>{
   for(const bad of [{pairSecret:'invalid'},{expiresAt:Date.now()+240_000},{expiresAt:String(Date.now()+120_000)}]){
     const page=await preparedPage(t,{startResult:{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000,...bad}});
     await page.submit();const tree=nodes(page.ui.render());
-    assert.equal(tree.some(node=>node.type==='TzHandoff'),false);
+    assert.equal(tree.some(node=>node.type==='TzHandoff'||node.type==='TzBookmark'),false);
     assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
     assert.match(tree.find(node=>node.props?.role==='alert').props.children,/配對未能建立/);page.ui.unmount();
   }
@@ -305,4 +307,32 @@ test('late pairing creation after page unmount is revoked without exposing pairi
   await pending;
   assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
   assert.deepEqual(page.browser.redirects,[]);
+});
+
+// Installation is an explicit fallback; the default remains the accepted bookmark flow.
+test('explicit helper fallback retains installer links and original completion routing',async t=>{
+  const page=await preparedPage(t,{method:'helper'});
+  assert.ok(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-helper.zip'));
+  assert.ok(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-safari.user.js'));
+  assert.match(JSON.stringify(page.tree),/手機流程尚待真機驗收/);
+  await page.submit();
+  const handoff=nodes(page.ui.render()).find(node=>node.type==='TzHandoff');
+  assert.ok(handoff);
+  assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzBookmark'),false);
+  await handoff.props.onComplete({signedIn:true,source:'tz',platforms:true});
+  assert.deepEqual(page.browser.redirects,['/platforms']);page.ui.unmount();
+});
+
+test('bookmark pairing is disabled on an unsupported origin and helper remains available',async t=>{
+  const page=await preparedPage(t,{origin:'https://site.test'});
+  const setup=page.tree.find(node=>node.type==='BookmarkSetup');
+  assert.equal(setup.props.supported,false);
+  assert.equal(page.tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+  await page.submit();
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  setup.props.onUseHelper();
+  const tree=nodes(page.ui.render());
+  assert.equal(tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,false);
+  await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  assert.ok(nodes(page.ui.render()).some(node=>node.type==='TzHandoff'));page.ui.unmount();
 });

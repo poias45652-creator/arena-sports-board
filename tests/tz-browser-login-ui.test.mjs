@@ -42,6 +42,8 @@ const LoginPage = (await import(moduleUrl(replaceImports(
     './turnstile-widget':moduleUrl('export default "TurnstileWidget";'),
     './tz-browser-login':moduleUrl('export default "TzBrowserLogin";'),
     './tz-handoff':moduleUrl('export default "TzHandoff";'),
+    './tz-bookmark':moduleUrl('export default "TzBookmark"; export const BookmarkSetup="BookmarkSetup";'),
+    './tz-bookmark-controller':moduleUrl('export const PRODUCTION_TZ_BOOKMARK_ORIGIN="https://arena-sports-board.onrender.com";'),
     './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
   },
 )))).default;

@@ -1,5 +1,10 @@
 const TZ_ORIGIN = 'https://www.tz6868.com';
-const OWNER_ORIGIN = 'https://xingzhun-tz-handoff-test.onrender.com';
+// Only the reviewed bundle builder defines this flag. Unbuilt runtime tests
+// retain the isolated test destination; each compiled artifact has one origin.
+const OWNER_ORIGIN = typeof __XZ_BOOKMARK_PRODUCTION__ !== 'undefined' && __XZ_BOOKMARK_PRODUCTION__ === true
+  ? 'https://arena-sports-board.onrender.com' : 'https://xingzhun-tz-handoff-test.onrender.com';
+const RETURN_PATH = typeof __XZ_BOOKMARK_PRODUCTION__ !== 'undefined' && __XZ_BOOKMARK_PRODUCTION__ === true
+  ? '/platforms' : '/bookmark';
 const CHANNEL = 'xingzhun-tz-bookmark';
 
 // A page-world controller. Its only credential transfer is the normal login
@@ -113,7 +118,7 @@ export function createBookmarkRuntime({win, doc, observe, cancelObserve, timers 
       const success = value.status === 'signed_in'; finish('invalid_response', false, success);
       if (success) {
         status.textContent = '星準已完成登入，正在返回。';
-        try { win.location.assign(OWNER_ORIGIN + '/bookmark'); } catch { try { ownerWindow.focus(); } catch {} }
+        try { win.location.assign(OWNER_ORIGIN + RETURN_PATH); } catch { try { ownerWindow.focus(); } catch {} }
       }
     }
   }
