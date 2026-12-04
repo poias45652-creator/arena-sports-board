@@ -17,7 +17,7 @@ const {tzLogin}=await import(asModule(code('lib/tz-login.ts').replace("'./turnst
 const {readSession}=await import(session);
 const {gateRequest}=await import(asModule(code('server/request-gate.ts').replace("'../lib/arena-session'",JSON.stringify(session))));
 const key=Buffer.alloc(32,5).toString('base64');
-const req=(username='ordinary-user')=>new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},body:JSON.stringify({username,password:'test-password'})});
+const req=(username='ordinary-user')=>new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','content-type':'application/json'},body:JSON.stringify({username,password:'test-password',sourceCaptchaToken:'synthetic-tz-captcha'})});
 const source=(username,id)=>async()=>Response.json({code:200,data:{user_id:id,username,token:'a.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.b'}});
 test('Render PostgreSQL migration, sessions, authorization, rollback and analytics',async t=>{
  const pg=new PGlite({parsers:{20:Number,114:s=>s,3802:s=>s}});
@@ -66,6 +66,8 @@ test('Render PostgreSQL migration, sessions, authorization, rollback and analyti
     assert.equal((await db.prepare('SELECT enabled FROM account_access WHERE member_id=?').bind('tz:321').first()).enabled,1);
   });
   await t.test('no forged identity headers or legacy cookies bypass page/API gates',async()=>{
+    assert.equal(await gateRequest(new Request('https://site.test/api/tz-login-config'),db),null);
+    assert.equal((await gateRequest(new Request('https://site.test/api/tz-login-config',{method:'POST'}),db)).status,401);
     for(const path of ['/','/ai-assistant','/admin','/teams/npb/a','/players/1','/api/baseball','/api/ai-assistant','/api/admin/ai-assistant','/api/admin/accounts']){
       const r=await gateRequest(new Request('https://site.test'+path,{headers:{'oai-authenticated-user-email':'owner@example.invalid','oai-authenticated-user-id':'tz:999',cookie:'arena_session=old-cookie'}}),db);
       assert.equal(r.status,path.startsWith('/api/')?401:307);

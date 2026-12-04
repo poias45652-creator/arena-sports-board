@@ -33,12 +33,12 @@ export async function handleTzBinding(request:Request, memberId:string|null, get
   if(!secret)return fail('service_unavailable','綁定服務尚未就緒，請稍後再試。',503);
   const key=await credentialKey(secret);
   if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))return fail('invalid_request','請使用網站內的綁定表單。',415);
-  if(Number(request.headers.get('content-length'))>4096)return fail('invalid_request','輸入內容過長。',413);
+  if(Number(request.headers.get('content-length'))>8192)return fail('invalid_request','輸入內容過長。',413);
   // Bound body reading so chunked requests cannot bypass the size limit.
   const reader=request.body?.getReader();
   if(!reader)return fail('invalid_request','請輸入帳號與密碼。',400);
   let raw='',size=0;const decoder=new TextDecoder();
-  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();return fail('invalid_request','輸入內容過長。',413);}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();
+  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>8192){await reader.cancel();return fail('invalid_request','輸入內容過長。',413);}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();
   let input:any;try{input=JSON.parse(raw);}catch{return fail('invalid_request','輸入格式有誤，請重新操作。',400);}raw='';
   if(request.method==='PATCH'){
    let url:URL;
@@ -54,22 +54,26 @@ export async function handleTzBinding(request:Request, memberId:string|null, get
   }
   if(!input||typeof input.username!=='string'||typeof input.password!=='string'||!input.username.trim()||input.username.length>128||!input.password||input.password.length>256)return fail('invalid_request','請輸入有效的帳號與密碼。',400);
   const username=input.username.trim();
+  const ofa=memberId.startsWith('ofa-login-candidate:');
+  const sourceCaptchaToken=input.sourceCaptchaToken;
+  // TZ verifies its own one-use challenge. Our site's Turnstile token is separate.
+  if(!ofa&&(typeof sourceCaptchaToken!=='string'||!sourceCaptchaToken||sourceCaptchaToken.length>2048||!/^[\x21-\x7e]+$/.test(sourceCaptchaToken)))return fail('source_verification_required','請先完成 TZ 人機驗證，再重新登入。',400);
   const now=Date.now(),operationId=crypto.randomUUID();
   const attempt=await db.prepare('INSERT INTO tz_binding_attempts (member_id, allowed_at, operation_id) VALUES (?, ?, ?) ON CONFLICT(member_id) DO UPDATE SET allowed_at = excluded.allowed_at, operation_id = excluded.operation_id WHERE tz_binding_attempts.allowed_at <= ? RETURNING operation_id').bind(memberId,now+30000,operationId,now).first();
   if(!attempt)return fail('rate_limited','操作太頻繁，請等 30 秒後重試。',429);
   const existing=await db.prepare('SELECT device_id FROM tz_bindings WHERE member_id = ?').bind(memberId).first<{device_id:string}>();
   // A distinct connector device per Arena member; never reuse the owner's browser ID.
   const deviceId=existing?.device_id??crypto.randomUUID().replaceAll('-','');
-  const loginHost=memberId.startsWith('ofa-login-candidate:')?'https://www.ofa1188.net':'https://www.tz6868.com';
+  const loginHost=ofa?'https://www.ofa1188.net':'https://www.tz6868.com';
   let upstream:Response;
   try{
-   upstream=await fetcher(`${loginHost}/api/v1/login`,{
-    method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+   upstream=await fetcher(`${loginHost}/api/${ofa?'v1':'v2'}/login`,{
+    method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json',...(!ofa?{'X-Captcha-Token':sourceCaptchaToken}:{})},
     body:JSON.stringify({username,password:input.password,device_id:deviceId}),
     signal:AbortSignal.timeout(15000),redirect:'manual',cache:'no-store'
    });
   }catch{return fail('source_unreachable','暫時無法連線登入服務，尚未完成綁定，請稍後重試。',502);}
-  finally{input.password='';}
+  finally{input.password='';input.sourceCaptchaToken='';}
   if(upstream.status===401)return fail('login_rejected','未接受登入，請檢查帳密或帳號狀態。',422);
   if(upstream.status===403||upstream.status>=300&&upstream.status<400)return fail('source_access_denied','拒絕這次連線，可能需要在官方網站完成驗證；目前未完成綁定。',502);
   if(upstream.status===429)return fail('source_rate_limited','暫時限制登入次數，請稍後重試。',429);

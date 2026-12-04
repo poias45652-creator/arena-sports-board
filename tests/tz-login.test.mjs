@@ -14,7 +14,7 @@ const {tzLogin}=await import(url(code('tz-login.ts').replace("'./turnstile'",JSO
 const {readSession}=await import(session);
 function db({approved=true}={}){const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON');for(const f of ['0002_empty_spot','0003_steady_professor_monster','0004_magical_dagger','0005_smiling_wolverine','0006_wide_nightcrawler','0013_account_login_activity','0014_account_notes_preapprovals'])sql.exec(readFileSync('drizzle/'+f+'.sql','utf8'));if(approved)sql.prepare('INSERT INTO account_access VALUES (?,?,?,?)').run('tz:123',1,null,Date.now());return {sql,prepare(q){const s=sql.prepare(q);let a=[];return {bind(...v){a=v;return this},async first(){return s.get(...a)||null},async all(){return {results:s.all(...a)}},async run(){return s.run(...a)}}},async batch(ss){sql.exec('BEGIN');try{const values=[];for(const s of ss)values.push(await s.run());sql.exec('COMMIT');return values;}catch(e){sql.exec('ROLLBACK');throw e;}}};}
 const secret=Buffer.alloc(32,8).toString('base64');
-const request=(method='POST',cookie='',origin='https://site.test')=>new Request('https://site.test/api/session',{method,headers:{origin,'Content-Type':'application/json',cookie},...(method==='POST'?{body:JSON.stringify({username:'test-user',password:'test-password'})}:{})});
+const request=(method='POST',cookie='',origin='https://site.test')=>new Request('https://site.test/api/session',{method,headers:{origin,'Content-Type':'application/json',cookie},...(method==='POST'?{body:JSON.stringify({username:'test-user',password:'test-password',sourceCaptchaToken:'synthetic-tz-captcha'})}:{})});
 const source=async()=>Response.json({code:200,data:{user_id:123,username:'test-user',token:'a.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+7200})).toString('base64url')+'.b'}});
 test('tz verified identity, encrypted authorization, secure session, and logout revocation',async()=>{const d=db();const r=await tzLogin(request(),d,secret,source);assert.equal(r.status,200);const cookie=r.headers.get('set-cookie');assert.match(cookie,/HttpOnly; Secure; SameSite=Lax/);const sessionCookie=cookie.split(';')[0];const s=await readSession(d,sessionCookie);assert.equal(s.memberId,'tz:123');const b=d.sql.prepare('SELECT * FROM tz_bindings').all();assert.equal(b.length,1);assert.equal(b[0].game_url,'https://hr9988.net/#/Games');assert.ok(!JSON.stringify(b).includes('test-password'));assert.equal(d.sql.prepare('SELECT * FROM arena_sessions').all().length,1);const out=await tzLogin(request('DELETE',sessionCookie),d,secret,source);assert.equal(out.status,200);assert.equal(await readSession(d,sessionCookie),null);});
 test('invalid credentials and cross-site login never create sessions',async()=>{const d=db();const wrong=await tzLogin(request(),d,secret,async()=>new Response('',{status:401}));assert.equal(wrong.status,422);assert.equal(wrong.headers.get('set-cookie'),null);assert.equal(d.sql.prepare('SELECT * FROM arena_sessions').all().length,0);assert.equal(d.sql.prepare('SELECT * FROM tz_bindings').all().length,0);const cross=await tzLogin(request('POST','','https://other.test'),d,secret,source);assert.equal(cross.status,403);});
@@ -131,6 +131,37 @@ test('Turnstile requires successful verification, exact hostname and login actio
  for(const result of [{...good,success:false},{...good,hostname:'attacker.test'},{...good,action:'signup'}])assert.equal(await verifyTurnstile('token','secret',async()=>Response.json(result)),false);
  assert.equal(await verifyTurnstile('token','secret',async()=>{throw new Error('offline')}),false);
 });
+test('site verification and TZ verification use separate tokens before issuing a session',async()=>{
+ const d=db(),calls=[];
+ const ownToken='s'.repeat(2048),sourceCaptchaToken='t'.repeat(2048);
+ const loginRequest=new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','Content-Type':'application/json'},body:JSON.stringify({username:'test-user',password:'test-password',turnstileToken:ownToken,sourceCaptchaToken})});
+ const r=await tzLogin(loginRequest,d,secret,async(address,options)=>{
+  calls.push(address);
+  if(address==='https://challenges.cloudflare.com/turnstile/v0/siteverify'){
+   assert.equal(new URLSearchParams(options.body).get('response'),ownToken);
+   return Response.json({success:true,hostname:'site.test',action:'login'});
+  }
+  assert.equal(address,'https://www.tz6868.com/api/v2/login');
+  assert.equal(options.headers['X-Captcha-Token'],sourceCaptchaToken);
+  assert.doesNotMatch(options.body,/turnstileToken|sourceCaptchaToken/);
+  return source();
+ },'private-site-key',true);
+ assert.equal(r.status,200);assert.equal(calls.length,2);
+ assert.equal((await readSession(d,r.headers.get('set-cookie').split(';')[0])).memberId,'tz:123');
+ for(const row of d.sql.prepare('SELECT * FROM tz_bindings').all()){
+  assert.ok(!JSON.stringify(row).includes(ownToken));assert.ok(!JSON.stringify(row).includes(sourceCaptchaToken));
+ }
+});
+test('successful site verification cannot replace failed TZ verification',async()=>{
+ const d=db();let calls=0;
+ const r=await tzLogin(new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','Content-Type':'application/json'},body:JSON.stringify({username:'test-user',password:'test-password',turnstileToken:'own-token',sourceCaptchaToken:'expired-tz-token'})}),d,secret,async(address)=>{
+  calls++;
+  return address.includes('siteverify')?Response.json({success:true,hostname:'site.test',action:'login'}):new Response('',{status:403});
+ },'private-site-key',true);
+ assert.equal(r.status,502);assert.equal(calls,2);assert.equal(r.headers.get('set-cookie'),null);
+ assert.equal(d.sql.prepare('SELECT COUNT(*) AS n FROM arena_sessions').get().n,0);
+ assert.equal(d.sql.prepare('SELECT COUNT(*) AS n FROM tz_bindings').get().n,0);
+});
 
 test('new verified platform account stays pending until administrator grants access',async()=>{
  const d=db({approved:false});
@@ -183,7 +214,7 @@ test('authorization follows the verified platform ID and cannot transfer by matc
 
 test('primary administrator bootstrap requires upstream verification and cannot overwrite explicit restrictions',async()=>{
  const d=db({approved:false});
- const ownerRequest=()=>new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','Content-Type':'application/json'},body:JSON.stringify({username:'render-test-admin',password:'synthetic-owner-password'})});
+ const ownerRequest=()=>new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','Content-Type':'application/json'},body:JSON.stringify({username:'render-test-admin',password:'synthetic-owner-password',sourceCaptchaToken:'synthetic-tz-captcha'})});
  const ownerSource=async()=>Response.json({code:200,data:{...(await source().then(r=>r.json())).data,user_id:456,username:'render-test-admin'}});
  assert.equal((await tzLogin(ownerRequest(),d,secret,source)).status,502);
  assert.equal(d.sql.prepare('SELECT COUNT(*) AS n FROM account_access').get().n,0);
