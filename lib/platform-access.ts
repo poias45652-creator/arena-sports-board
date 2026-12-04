@@ -1,6 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import type {Database} from '../db';
 import {hash,readSession,OFA_MEMBER_USERNAMES} from './arena-session';
+import type {VerifiedBindingGuard} from './tz-login';
 
 const NATIVE='https://xingzhun-original-test.onrender.com';
 const PORTAL_COOKIE='__Host-xz_portal';
@@ -44,11 +45,23 @@ export async function tableAccess(username:string, platform?:'DG'|'MT', quickChe
   }
   throw Error('百家樂權限暫時無法確認');
 }
-export async function issueTableOnlySession(db:Database,member:string,username:string,expiry:number) {
+export async function issueTableOnlySession(db:Database,member:string,username:string,expiry:number,guard?:VerifiedBindingGuard) {
   if(!supportsTableLogin(member,username)||!(await tableAccess(username)).allowed)return null;
   const v=randomBytes(32).toString('hex'), expires=Math.min(expiry,Date.now()+4*3600000);
-  await db.batch([db.prepare('DELETE FROM xz_portal_sessions WHERE expires_at<=? OR member_id=?').bind(Date.now(),member),
-    db.prepare('INSERT INTO xz_portal_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').bind(await hash(v),member,expires)]);
+  if(guard){
+    const tokenHash=await hash(v),now=Date.now();
+    const condition='SELECT 1 FROM tz_bindings WHERE member_id=? AND source_user_id=? AND lower(username)=? AND verified_at=? AND encrypted_token=? AND expires_at>?';
+    const identity=[member,guard.sourceUserId,guard.username.toLowerCase(),guard.verifiedAt,guard.encryptedToken,now];
+    await db.batch([
+      db.prepare('DELETE FROM xz_portal_sessions WHERE (expires_at<=? OR member_id=?) AND EXISTS ('+condition+')').bind(now,member,...identity),
+      db.prepare('INSERT INTO xz_portal_sessions(token_hash,member_id,expires_at) SELECT ?,?,? WHERE EXISTS ('+condition+')').bind(tokenHash,member,expires,...identity)
+    ]);
+    const created=await db.prepare('SELECT token_hash FROM xz_portal_sessions WHERE token_hash=? AND EXISTS ('+condition+')').bind(tokenHash,...identity.slice(0,-1),Date.now()).first();
+    if(!created){await db.prepare('DELETE FROM xz_portal_sessions WHERE token_hash=?').bind(tokenHash).run();return null;}
+  }else{
+    await db.batch([db.prepare('DELETE FROM xz_portal_sessions WHERE expires_at<=? OR member_id=?').bind(Date.now(),member),
+      db.prepare('INSERT INTO xz_portal_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').bind(await hash(v),member,expires)]);
+  }
   return portalCookie(v,Math.max(0,Math.floor((expires-Date.now())/1000)));
 }
 export async function forgetPortal(db:Database,cookie:string|null){

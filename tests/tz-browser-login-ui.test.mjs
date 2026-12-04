@@ -41,6 +41,7 @@ const LoginPage = (await import(moduleUrl(replaceImports(
     'lucide-react':moduleUrl('export const Eye="Eye",EyeOff="EyeOff",Gamepad2="Gamepad2";'),
     './turnstile-widget':moduleUrl('export default "TurnstileWidget";'),
     './tz-browser-login':moduleUrl('export default "TzBrowserLogin";'),
+    './tz-handoff':moduleUrl('export default "TzHandoff";'),
     './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
   },
 )))).default;

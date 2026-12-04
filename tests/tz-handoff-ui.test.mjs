@@ -1,0 +1,308 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+
+// Exercise the real component handlers and effects without a browser, live
+// provider, or CAPTCHA. This small hook renderer exposes JSX event handlers;
+// it is not a substitute for the separately required real-browser smoke test.
+const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
+const compile = path => ts.transpileModule(readFileSync(new URL('../' + path,import.meta.url),'utf8'), {
+  compilerOptions: {module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
+}).outputText;
+const hookModule = moduleUrl(`
+export const useState = value => globalThis.__tzHandoffUiHarness.state(value);
+export const useRef = value => globalThis.__tzHandoffUiHarness.ref(value);
+export const useEffect = (fn,deps) => globalThis.__tzHandoffUiHarness.effect(fn,deps);
+export const useCallback = (fn,deps) => globalThis.__tzHandoffUiHarness.callback(fn,deps);
+`);
+const jsxModule = moduleUrl('export const jsx=(type,props,key)=>({type,props,key}); export const jsxs=jsx;');
+const uiModule = moduleUrl('export const Button="Button",Input="Input",Dialog="Dialog",DialogContent="DialogContent",DialogDescription="DialogDescription",DialogTitle="DialogTitle";');
+const commonImports = {
+  react:hookModule,'react/jsx-runtime':jsxModule,
+  '@/components/ui/button':uiModule,'@/components/ui/dialog':uiModule,'@/components/ui/input':uiModule,
+};
+function replaceImports(source,imports) {
+  for (const [name,value] of Object.entries(imports)) {
+    source = source.replaceAll('from ' + JSON.stringify(name),'from ' + JSON.stringify(value))
+      .replaceAll("from '" + name + "'",'from ' + JSON.stringify(value));
+  }
+  return source;
+}
+const HandoffLogin = (await import(moduleUrl(replaceImports(compile('app/login/tz-handoff.tsx'),commonImports)))).default;
+const navigation = moduleUrl(replaceImports(compile('lib/admin-navigation.ts'), {
+  './sport-navigation':moduleUrl('export const leaguePageHref=league=>"/?league="+league;'),
+}));
+const LoginPage = (await import(moduleUrl(replaceImports(
+  compile('app/login/page.tsx').replace(/import ['"]\.\/cover\.css['"];?/,''), {
+    ...commonImports,
+    '@/lib/admin-navigation':navigation,
+    '@/lib/login-source':moduleUrl(compile('lib/login-source.ts')),
+    'lucide-react':moduleUrl('export const Eye="Eye",EyeOff="EyeOff",Gamepad2="Gamepad2";'),
+    './turnstile-widget':moduleUrl('export default "TurnstileWidget";'),
+    './tz-browser-login':moduleUrl('export default "TzBrowserLogin";'),
+    './tz-handoff':moduleUrl('export default "TzHandoff";'),
+    './tz-handoff':moduleUrl('export default "TzHandoff";'),
+    './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
+  },
+)))).default;
+
+function renderer(Component,props={}) {
+  let cursor=0;
+  const slots=[],queued=[];
+  const changed=(previous,next)=>!previous||!next||next.some((value,index)=>value!==previous[index]);
+  const harness={
+    state(initial) {
+      const index=cursor++;
+      slots[index]??={value:typeof initial==='function'?initial():initial};
+      return [slots[index].value,value=>{slots[index].value=typeof value==='function'?value(slots[index].value):value;}];
+    },
+    ref(initial) { const index=cursor++; return slots[index]??={current:initial}; },
+    effect(fn,deps) {
+      const index=cursor++;
+      if (changed(slots[index]?.deps,deps)) {
+        const previous=slots[index];
+        slots[index]={kind:'effect',fn,deps};
+        queued.push(()=>{previous?.cleanup?.();slots[index].cleanup=fn();});
+      }
+    },
+    callback(fn,deps) {
+      const index=cursor++;
+      if (changed(slots[index]?.deps,deps)) slots[index]={fn,deps};
+      return slots[index].fn;
+    },
+    render() {
+      cursor=0;
+      globalThis.__tzHandoffUiHarness=harness;
+      const tree=Component(props);
+      queued.splice(0).forEach(run=>run());
+      return tree;
+    },
+    restartEffects() {
+      slots.filter(slot=>slot?.kind==='effect').forEach(slot=>slot.cleanup?.());
+      slots.filter(slot=>slot?.kind==='effect').forEach(slot=>{slot.cleanup=slot.fn();});
+    },
+    unmount() { slots.forEach(slot=>slot?.cleanup?.()); },
+  };
+  return harness;
+}
+function nodes(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (!tree||typeof tree!=='object') return [];
+  return [tree,...nodes(tree.props?.children)];
+}
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+const ATTEMPT='a'.repeat(64),PAIR_SECRET='b'.repeat(64);
+const session=()=>({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,username:'fixture-tz',expiresAt:Date.now()+10_000});
+const callbacks=(overrides={})=>({onComplete:assert.fail,onCancel:assert.fail,onError:assert.fail,...overrides});
+function setup(t,{timers=false,search=''}={}) {
+  const original={fetch:globalThis.fetch,window:globalThis.window,harness:globalThis.__tzHandoffUiHarness};
+  const listeners=new Map(),redirects=[],copied=[];
+  globalThis.window={
+    location:{search,protocol:'https:',origin:'https://site.test',assign:path=>redirects.push(path)},setTimeout,clearTimeout,
+    navigator:{clipboard:{writeText:async value=>{copied.push(value);}}},
+    addEventListener(type,fn) { if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn); },
+    removeEventListener(type,fn) { listeners.get(type)?.delete(fn); },
+  };
+  if(timers)t.mock.timers.enable({apis:['setTimeout','Date'],now:1_700_000_000_000});
+  t.after(()=>{
+    globalThis.fetch=original.fetch;globalThis.window=original.window;
+    if(original.harness===undefined)delete globalThis.__tzHandoffUiHarness;
+    else globalThis.__tzHandoffUiHarness=original.harness;
+  });
+  return {redirects,copied,emit:(type,event={})=>listeners.get(type)?.forEach(fn=>fn(event))};
+}
+
+test('server-ready status completes exactly once and scopes every request to its owner attempt',async t=>{
+  setup(t,{timers:true});
+  const calls=[];let polls=0,completed=0;
+  globalThis.fetch=async(path,options={})=>{
+    calls.push({path,...options});
+    if(options.method==='POST')return Response.json({signedIn:true,platforms:true});
+    if(options.method==='DELETE')return Response.json({ok:true});
+    return Response.json({status:++polls===1?'pending':'ready'});
+  };
+  const ui=renderer(HandoffLogin,{session:session(),...callbacks({onComplete:async result=>{assert.equal(result.signedIn,true);completed++;}})});
+  ui.render();t.mock.timers.tick(2_000);await flush();t.mock.timers.tick(2_000);await flush();
+  t.mock.timers.tick(20_000);await flush();
+  assert.equal(completed,1);
+  assert.equal(calls.filter(call=>call.method==='POST').length,1);
+  assert.equal(calls.at(-1).path,'/api/tz-handoff/complete');
+  assert.ok(calls.every(call=>call.headers['X-TZ-Login-Attempt']===ATTEMPT));
+  assert.ok(calls.every(call=>call.body===undefined));
+  ui.unmount();t.mock.timers.tick(0);await flush();
+  assert.equal(calls.filter(call=>call.method==='DELETE').length,0);
+});
+
+test('pairing secret is copied only by a click, never placed in links or visible markup',async t=>{
+  const browser=setup(t,{timers:true});
+  globalThis.fetch=async()=>Response.json({ok:true});
+  const current=session();
+  const ui=renderer(HandoffLogin,{session:current,...callbacks()});
+  let tree=ui.render();
+  assert.deepEqual(browser.copied,[]);
+  assert.equal(JSON.stringify(tree).includes(PAIR_SECRET),false);
+  assert.match(JSON.stringify(tree),/手機流程尚待真機驗收/);
+  const links=nodes(tree).filter(node=>node.type==='a');
+  assert.deepEqual(links.map(node=>node.props.href),['/tz-login-helper.zip','/tz-login-safari.user.js','https://apps.apple.com/tw/app/userscripts/id1463298887','https://www.tz6868.com/login?id=login']);
+  assert.ok(links.filter(node=>node.props.target==='_blank').every(node=>node.props.rel==='noopener noreferrer'));
+  const official=links.find(node=>node.props.href==='https://www.tz6868.com/login?id=login');
+  assert.equal(official.props.rel,'noopener noreferrer');
+  await nodes(tree).find(node=>node.type==='Button'&&node.props.children==='複製配對資料').props.onClick();
+  assert.deepEqual(JSON.parse(browser.copied[0]),{origin:'https://site.test',attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:current.expiresAt,username:'fixture-tz'});
+  tree=ui.render();assert.ok(nodes(tree).some(node=>node.props?.children==='已複製配對資料'));
+  ui.unmount();t.mock.timers.tick(0);await flush();
+});
+
+test('clipboard failure is recoverable and cannot submit provider credentials',async t=>{
+  setup(t,{timers:true});globalThis.fetch=async()=>Response.json({ok:true});
+  window.navigator.clipboard.writeText=async()=>{throw Error('permission denied');};
+  const ui=renderer(HandoffLogin,{session:session(),...callbacks()});
+  await nodes(ui.render()).find(node=>node.props?.children==='複製配對資料').props.onClick();
+  assert.match(nodes(ui.render()).find(node=>node.props?.role==='alert').props.children,/未允許複製/);
+  ui.unmount();t.mock.timers.tick(0);await flush();
+});
+
+test('cancel waits for its DELETE and a deadline never completes a stale attempt',async t=>{
+  setup(t,{timers:true});
+  const calls=[];let release,cancelled=0;
+  globalThis.fetch=(path,options={})=>{calls.push({path,...options});return new Promise(resolve=>{release=resolve;});};
+  const ui=renderer(HandoffLogin,{session:session(),...callbacks({onCancel:()=>{cancelled++;}})});
+  ui.render().props.onOpenChange(false);await flush();
+  assert.equal(cancelled,0);assert.deepEqual(calls.map(call=>call.method),['DELETE']);
+  release(Response.json({ok:true}));await flush();assert.equal(cancelled,1);
+  t.mock.timers.tick(20_000);await flush();assert.equal(calls.length,1);ui.unmount();
+});
+
+test('expiry cancels the exact attempt and reports that pairing must restart',async t=>{
+  setup(t,{timers:true});const calls=[];let message='';
+  globalThis.fetch=async(path,options={})=>{calls.push({path,...options});return Response.json(options.method==='DELETE'?{ok:true}:{status:'pending'});};
+  const ui=renderer(HandoffLogin,{session:{...session(),expiresAt:Date.now()+3_000},...callbacks({onError:value=>{message=value;}})});
+  ui.render();t.mock.timers.tick(3_000);await flush();
+  assert.ok(calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
+  assert.equal(calls.some(call=>call.method==='POST'),false);assert.match(message,/配對已逾時/);ui.unmount();
+});
+
+test('late ready results after unmount cannot invoke complete',async t=>{
+  setup(t,{timers:true});const calls=[];let release;
+  globalThis.fetch=(path,options={})=>{
+    calls.push(options.method||'GET');
+    return options.method==='DELETE'?Promise.resolve(Response.json({ok:true})):new Promise(resolve=>{release=resolve;});
+  };
+  const ui=renderer(HandoffLogin,{session:session(),...callbacks()});
+  ui.render();t.mock.timers.tick(2_000);await flush();ui.unmount();t.mock.timers.tick(0);await flush();
+  release(Response.json({status:'ready'}));await flush();assert.deepEqual(calls,['GET','DELETE']);
+});
+
+test('a different-tab conflict stops polling and never completes or claims cancellation succeeded',async t=>{
+  setup(t,{timers:true});let message='';const calls=[];
+  globalThis.fetch=async(path,options={})=>{calls.push(options.method||'GET');return Response.json({error:'登入識別碼不符'},{status:409});};
+  const ui=renderer(HandoffLogin,{session:session(),...callbacks({onError:value=>{message=value;}})});
+  ui.render();t.mock.timers.tick(2_000);await flush();t.mock.timers.tick(20_000);await flush();
+  assert.deepEqual(calls,['GET','DELETE']);assert.match(message,/未能確認取消結果/);ui.unmount();
+});
+
+test('strict-mode effect restart preserves pairing; actual unmount cancels once',async t=>{
+  setup(t,{timers:true});const calls=[];
+  globalThis.fetch=async(path,options={})=>{calls.push(options.method||'GET');return Response.json({ok:true});};
+  const ui=renderer(HandoffLogin,{session:session(),...callbacks()});
+  ui.render();ui.restartEffects();t.mock.timers.tick(0);await flush();assert.deepEqual(calls,[]);
+  ui.unmount();t.mock.timers.tick(0);await flush();assert.deepEqual(calls,['DELETE']);
+});
+
+test('pagehide cancels and back-forward restoration clears the old pairing',async t=>{
+  const browser=setup(t,{timers:true});let message='';const calls=[];
+  globalThis.fetch=async(path,options={})=>{calls.push(options.method||'GET');return Response.json({ok:true});};
+  const ui=renderer(HandoffLogin,{session:session(),...callbacks({onError:value=>{message=value;}})});
+  ui.render();browser.emit('pagehide');await flush();browser.emit('pageshow',{persisted:true});
+  assert.deepEqual(calls,['DELETE']);assert.equal(message,'登入配對已中斷，請重新開始。');ui.unmount();
+});
+
+async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler}={}) {
+  const browser=setup(t),calls=[];
+  globalThis.fetch=async(path,options={})=>{
+    calls.push({path,...options});
+    if(options.method==='POST') {
+      if(postHandler)return postHandler(path,options);
+      if(path==='/api/tz-handoff')return Response.json(startResult||{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000});
+      if(path==='/api/tz-browser-login')return Response.json({attemptId:'12345678-1234-4123-8123-123456789abc',viewUrl:'https://relay.example/s/fixture',expiresAt:Date.now()+180_000});
+      return Response.json({signedIn:true,source:username==='dvp060'?'ofa':'tz'});
+    }
+    if(options.method==='DELETE')return Response.json({ok:true});
+    if(path==='/api/session')return Response.json({signedIn:false,turnstileRequired:true,turnstileSiteKey:'site-fixture-key',tzHandoffLoginEnabled:enabled,tzBrowserLoginEnabled:browserEnabled});
+    if(path==='/api/tz-login-config')return Response.json({required:true,provider:'turnstile',siteKey:'official-fixture-key',action:'login'});
+    throw new Error('Unexpected test request: '+path);
+  };
+  const ui=renderer(LoginPage);ui.render();await flush();
+  nodes(ui.render()).find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:username}});
+  ui.render();await flush();let tree=nodes(ui.render());
+  for(const node of tree.filter(node=>node.type==='TurnstileWidget'))node.props.onToken(node.props.source==='tz'?'official-captcha-fixture':'site-captcha-fixture');
+  const password=tree.find(node=>node.type==='Input'&&node.props.id==='login-password');
+  if(password)password.props.onChange({target:{value:'password-fixture'}});
+  tree=nodes(ui.render());
+  return {ui,calls,browser,tree,submit:()=>tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}})};
+}
+
+test('handoff takes priority over the browser relay but retains the site CAPTCHA',async t=>{
+  const page=await preparedPage(t,{browserEnabled:true});
+  assert.equal(page.tree.some(node=>node.type==='Input'&&node.props.id==='login-password'),false);
+  assert.equal(page.tree.some(node=>node.type==='TurnstileWidget'&&node.props.source==='tz'),false);
+  assert.equal(page.calls.some(call=>call.path==='/api/tz-login-config'),false);
+  assert.equal(page.tree.filter(node=>node.type==='TurnstileWidget').length,1);
+  assert.ok(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-helper.zip'));
+  assert.ok(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-safari.user.js'));
+  assert.match(JSON.stringify(page.tree),/手機流程尚待真機驗收/);
+  await page.submit();
+  const post=page.calls.find(call=>call.method==='POST');
+  assert.equal(post.path,'/api/tz-handoff');
+  assert.deepEqual(JSON.parse(post.body),{username:'fixture-tz',turnstileToken:'site-captcha-fixture',portal:true});
+  const handoff=nodes(page.ui.render()).find(node=>node.type==='TzHandoff');
+  assert.equal(handoff.props.session.pairSecret,PAIR_SECRET);
+  assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzBrowserLogin'),false);
+  await handoff.props.onComplete({signedIn:true,source:'tz',platforms:true});
+  assert.deepEqual(page.browser.redirects,['/platforms']);page.ui.unmount();
+});
+
+for(const [username,enabled,browserEnabled,endpoint,dialog] of [
+  ['fixture-tz',false,false,'/api/session?portal=1',null],
+  ['fixture-tz',false,true,'/api/tz-browser-login','TzBrowserLogin'],
+  ['dvp060',true,true,'/api/session?portal=1',null],
+  ['aa3344',true,true,'/api/session?portal=1',null],
+]) {
+  test(`inactive/non-TZ handoff leaves existing routing intact: ${username}/${enabled}/${browserEnabled}`,async t=>{
+    const page=await preparedPage(t,{username,enabled,browserEnabled});await page.submit();
+    assert.equal(page.calls.find(call=>call.method==='POST').path,endpoint);
+    assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzHandoff'),false);
+    if(dialog)assert.ok(nodes(page.ui.render()).some(node=>node.type===dialog));
+    page.ui.unmount();
+  });
+}
+
+test('two submits before rendering create only one pairing',async t=>{
+  let release;
+  const page=await preparedPage(t,{postHandler:()=>new Promise(resolve=>{release=resolve;})});
+  const first=page.submit(),second=page.submit();
+  assert.equal(page.calls.filter(call=>call.method==='POST').length,1);
+  release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000}));
+  await Promise.all([first,second]);assert.ok(nodes(page.ui.render()).some(node=>node.type==='TzHandoff'));page.ui.unmount();
+});
+
+test('invalid pairing secret or overlong lifetime is cancelled and never shown',async t=>{
+  for(const bad of [{pairSecret:'invalid'},{expiresAt:Date.now()+240_000},{expiresAt:String(Date.now()+120_000)}]){
+    const page=await preparedPage(t,{startResult:{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000,...bad}});
+    await page.submit();const tree=nodes(page.ui.render());
+    assert.equal(tree.some(node=>node.type==='TzHandoff'),false);
+    assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
+    assert.match(tree.find(node=>node.props?.role==='alert').props.children,/配對未能建立/);page.ui.unmount();
+  }
+});
+
+test('late pairing creation after page unmount is revoked without exposing pairing data',async t=>{
+  let release;
+  const page=await preparedPage(t,{postHandler:()=>new Promise(resolve=>{release=resolve;})});
+  const pending=page.submit();page.ui.unmount();
+  release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000}));
+  await pending;
+  assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
+  assert.deepEqual(page.browser.redirects,[]);
+});
