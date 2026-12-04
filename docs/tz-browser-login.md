@@ -58,3 +58,11 @@ Render 事件 `evt-dc9b62ks728c7394rlhg` 確認 instance `srv-dc9a9aeq1p3s73d07g
 `npm run test:accounts` 涵蓋既有會員流程、新登入交換合約及前端競態；`npm run test:render` 驗證部署與安全驗證設定。獨立服務執行 `python -m unittest -v test_server.py`。所有自動測試使用合成來源回應，不代表第三方實際接受登入。
 
 前次整合版本的會員相關測試 142 項、當時獨立服務測試 20 項、Next 正式建置及 TypeScript 檢查均通過；修正新增功能旗標預期值後，Render Turnstile 測試 7 項通過。PR #273 的程式版本 `1ac5ee7b`，Arena Render 與 International repair CI 已通過，其餘兩項依條件略過。完整的第三方真實登入驗收仍未通過。
+
+### 本人瀏覽器登入後的官方身分核驗（2026-12-04）
+
+使用者新提供的 `2.har` 記錄一次 `POST /api/v2/login` 的 HTTP 200／業務 code 200 成功回應，包含 token、user_id、username；成功回應與目前登入合約相容。下一筆 `GET /api/v1/user` 亦成功，其中 `user_primary_account` 與登入帳號相符，但 profile 的字串 user_id 與 login 的整數 user_id 不同，不能直接互換或據此重建會員。
+
+HAR 匯出的會員資料請求未保留可辨識的認證標頭。進一步唯讀檢查同一 HAR 保存的官方前端 bundle，確認其共用請求攔截器使用 `Authorization: Bearer <登入 token>`，而會員資料函式透過 `/api` baseURL 呼叫 `/v1/user`。這補上先前未找到的官方會員資料接口證據；不代表 Render 已能存取、也不代表本人瀏覽器能安全完成跨站登入交接。
+
+使用者已同意先測「本人 Safari／Chrome 完成 TZ 驗證，再接回星準」。本輪只增加受服務密鑰保護的會員資料診斷，固定向上述官方接口進行正常 Bearer 認證及匿名對照，不開人機驗證視窗、不重送 CAPTCHA token、不使用 Cookie／代理／指紋改寫。輸出僅為狀態碼與比對布林值，不發星準 session、不改會員 ID／授權；正式登入旗標仍停用。

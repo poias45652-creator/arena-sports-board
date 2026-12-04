@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from aiohttp import web, WSMsgType
+from profile_probe import probe_tz_profile, validate_profile_probe_input
 
 ENTRY = "https://www.tz6868.com/login?id=login"
 LOGIN = "https://www.tz6868.com/api/v2/login"
@@ -27,6 +28,7 @@ RESPONSE_LIMIT = 128 * 1024
 FRAME_INTERVAL, FRAME_TIMEOUT, FRAME_ACK_TIMEOUT = 1.0, 10.0, 15.0
 FRAME_BYTES_LIMIT = 2 * 1024 * 1024
 CLEANUP_TIMEOUT = 10.0
+PROFILE_PROBE_COOLDOWN = 30.0
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
 SESSION_ID = re.compile(r"[a-f0-9]{48}\Z")
 KEYS = frozenset(("Backspace", "Delete", "Tab", "Enter", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"))
@@ -386,6 +388,8 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
     key_hash = digest(key)
     sessions, registry_lock = {}, asyncio.Lock()
     runtime = {"browser": browser, "ready": browser is not None or not start_browser}
+    profile_guard = asyncio.Lock()
+    profile_state = {"inflight": False, "until": 0.0}
 
     @web.middleware
     async def errors(request, handler):
@@ -421,6 +425,33 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
         connected = not start_browser or bool(runtime["browser"] and runtime["browser"].is_connected())
         ready = runtime["ready"] and connected and not any(s.cleanup_failed for s in sessions.values())
         return web.json_response({"ready": ready, "mode": "official-login" if capture else "verification-probe"}, status=200 if ready else 503)
+
+    async def profile_diagnostic(request):
+        server_auth(request)
+        if capture:
+            raise web.HTTPNotFound()
+        if "Origin" in request.headers:
+            raise web.HTTPForbidden()
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            data = await request.json()
+            token, username, user_id = validate_profile_probe_input(data)
+        except (ValueError, TypeError):
+            return web.json_response({"errorCode": "invalid_request"}, status=400)
+        finally:
+            if "data" in locals() and isinstance(data, dict):
+                data.clear()
+        async with profile_guard:
+            now = time.monotonic()
+            if profile_state["inflight"] or now < profile_state["until"]:
+                raise web.HTTPTooManyRequests(headers={"Retry-After": str(max(1, math.ceil(profile_state["until"] - now)))})
+            profile_state.update(inflight=True, until=now + PROFILE_PROBE_COOLDOWN)
+        try:
+            return web.json_response(await probe_tz_profile(token, username, user_id))
+        finally:
+            token = None
+            profile_state["inflight"] = False
 
     async def create(request):
         server_auth(request)
@@ -601,6 +632,7 @@ def create_app(key, origin, *, capture=False, browser=None, start_browser=True):
                 await playwright.stop()
     app.cleanup_ctx.append(lifecycle)
     app.router.add_get("/health", health)
+    app.router.add_post("/diagnostics/tz-profile", profile_diagnostic)
     app.router.add_post("/sessions", create)
     app.router.add_get(r"/sessions/{id:[a-f0-9]{48}}", status)
     app.router.add_post(r"/sessions/{id:[a-f0-9]{48}}/consume", consume)

@@ -25,11 +25,19 @@ Docker context 使用本資料夾；健康檢查路徑 `/health`。同時最多�
 
 viewer 只得到影像與輸入能力，不能讀取交換結果。正式登入回應只接受同一瀏覽器頁面由固定官方 HTTPS 登入端點回覆的成功結果；不接受前端自報登入狀態或任意來源 token。
 
+## 官方會員資料核驗診斷
+
+僅 `capture=false` 模式提供 `POST /diagnostics/tz-profile`。此端點須既有服務密鑰、不接受瀏覽器 Origin，每 30 秒最多一次且同時只執行一次；它不發登入 session、不寫會員資料、不替換任何會員 ID。
+
+輸入為本人已在 TZ 正常登入後取得的 `token`、`expectedUsername`、`expectedLoginUserId`。固定向 `https://www.tz6868.com/api/v1/user` 送出 `Authorization: Bearer <token>`，不使用人機驗證 token、Cookie、代理或瀏覽器自動化，不追蹤重新導向、不重試。只有官方回應帳號相符時才做一次不帶認證的對照請求。任何挑戰、逾時或不明回應皆不能視為核驗成功。
+
+回傳僅為狀態碼及身分比對布林值，不回傳帳號、會員 ID、憑證或上游原文。JWT 到期解析僅為預先篩檢，不可取代官方身分核驗。此診斷不構成 Safari／Chrome 至星準的完整登入交接流程。
+
 畫面採單張請求方式傳輸：viewer 連線及每張圖片解碼完成後送 `frame-ready`，伺服器每秒最多擷取一張，沒有 viewer 時不擷取。單一 producer 不累積 ACK 或截圖佇列；圖片最多 2 MiB，截圖／傳輸逾時 10 秒、等待 ACK 逾時 15 秒即關閉該視窗。關窗會釋放圖片 URL、CDP 與瀏覽器 context，清理不受請求取消影響；清理完成前不接下一個登入視窗。這只限制自家畫面傳輸，沒有改變 TZ 頁面或人機驗證。
 
 ## 驗證
 
-`python -m unittest -v test_server.py`
+`python -m unittest -v test_server.py test_profile_probe.py test_profile_route.py`
 
 前端圖片資源測試：`node --test test_player.mjs`（Node.js 內建測試，不需另裝套件）。
 
