@@ -2,7 +2,7 @@ import {readSession,VIEWER_COOKIE} from '../lib/arena-session';
 export async function gateRequest(request: Request, db: any): Promise<Response | null> {
   const url=new URL(request.url),path=url.pathname;
   const browserLogin=(path==='/api/tz-browser-login'&&['GET','POST','DELETE'].includes(request.method))||(path==='/api/tz-browser-login/complete'&&request.method==='POST');
-  const tzHandoff=(path==='/api/tz-handoff'&&['GET','POST','DELETE'].includes(request.method))||(path==='/api/tz-handoff/complete'&&request.method==='POST')||(path==='/api/tz-handoff/submit'&&['POST','OPTIONS'].includes(request.method));
+  const tzHandoff=(path==='/api/tz-handoff'&&['GET','POST','DELETE'].includes(request.method))||(path==='/api/tz-handoff/complete'&&request.method==='POST')||(path==='/api/tz-handoff/submit'&&['POST','OPTIONS'].includes(request.method))||(path==='/api/tz-handoff/session'&&request.method==='GET');
   const loginUrl=new URL('/login',process.env.APP_ORIGIN||process.env.RENDER_EXTERNAL_URL||request.url);
   if(path==='/admin'||path.startsWith('/admin/'))loginUrl.searchParams.set('admin',path==='/admin'&&url.searchParams.get('view')==='system'?'/admin/system':path);
   if((path==='/'||path==='/regional-basketball/board')&&['NBL','KBL'].includes(url.searchParams.get('league')||'')){

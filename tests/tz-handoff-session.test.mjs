@@ -6,6 +6,7 @@ import {moduleUrl} from './profile-loader.mjs';
 
 process.env.APP_ORIGIN='https://site.test';
 const {readTzHandoffSession}=await import(moduleUrl('lib/tz-handoff-session.ts'));
+const {gateRequest}=await import(moduleUrl('server/request-gate.ts'));
 const {hash,sessionCookie}=await import(moduleUrl('lib/arena-session.ts'));
 const {portalCookie}=await import(moduleUrl('lib/platform-access.ts'));
 const SPORTS_TOKEN='a'.repeat(64),PORTAL_TOKEN='b'.repeat(64);
@@ -31,7 +32,10 @@ async function fixture(t,{sports=true,portal=false,enabled=1,grantExpires=null,b
     sql.prepare('INSERT INTO arena_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').run(await hash(SPORTS_TOKEN),'tz:123',sessionExpires);
   }
   if(portal)sql.prepare('INSERT INTO xz_portal_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').run(await hash(PORTAL_TOKEN),'tz:123',sessionExpires);
-  return {sql,db,statements,run:(cookie=SPORTS_COOKIE,options={})=>readTzHandoffSession(request(cookie,options),()=>db,options.enabled??true)};
+  return {sql,db,statements,run:async(cookie=SPORTS_COOKIE,options={})=>{
+    const req=request(cookie,options),blocked=await gateRequest(req,db);
+    return blocked??readTzHandoffSession(req,()=>db,options.enabled??true);
+  }};
 }
 function request(cookie='',{origin,site='same-origin',method='GET'}={}){
   const headers={cookie};if(origin!==undefined)headers.origin=origin;if(site!==null)headers['sec-fetch-site']=site;
@@ -71,13 +75,39 @@ test('sports confirmation reads the real session and grant without network calls
   assert.ok(f.statements.every(sql=>!sql.includes('encrypted_token')));
 });
 
-test('portal-only confirmation checks existing baccarat access without granting sports',async t=>{
+test('portal-only confirmation passes the real request gate and checks baccarat access without granting sports',async t=>{
   const f=await fixture(t,{sports:false,portal:true}),calls=bridge(t,()=>Response.json({allowed:true}));
   const response=await f.run(PORTAL_COOKIE);
   assert.equal(response.status,200);checkHeaders(response);assert.deepEqual(await response.json(),signedIn);
   assert.equal(calls(),1);assert.equal(f.sql.prepare('SELECT count(*) AS n FROM account_access').get().n,0);
   assert.equal(f.sql.prepare('SELECT count(*) AS n FROM arena_sessions').get().n,0);
   assert.ok(f.statements.every(sql=>sql.startsWith('SELECT ')));
+});
+
+test('portal confirmation exception leaves other methods, sibling paths and sports APIs protected',async t=>{
+  const f=await fixture(t,{sports:false,portal:true});
+  const paths=[
+    ...['POST','PUT','PATCH','DELETE','OPTIONS','HEAD'].map(method=>['/api/tz-handoff/session',method]),
+    ['/api/tz-handoff/session/extra','GET'],['/api/tz-handoff/session-other','GET'],['/api/hr9988','POST'],
+  ];
+  for(const [path,method] of paths){
+    const blocked=await gateRequest(new Request('https://site.test'+path,{method,headers:{cookie:PORTAL_COOKIE,'sec-fetch-site':'same-origin'}}),f.db);
+    assert.equal(blocked?.status,401,method+' '+path);
+  }
+});
+
+test('passing the portal confirmation gate never bypasses feature, origin or session checks',async t=>{
+  const f=await fixture(t,{sports:false,portal:true});
+  t.mock.method(globalThis,'fetch',()=>{throw Error('rejected requests must not reach the access bridge');});
+  for(const [cookie,options,status] of [
+    [PORTAL_COOKIE,{enabled:false},503],
+    [PORTAL_COOKIE,{origin:'https://evil.test'},403],
+    [PORTAL_COOKIE,{site:'cross-site'},403],
+    ['',{},401],
+  ]){
+    const response=await f.run(cookie,options);assert.equal(response.status,status);checkHeaders(response);
+    assert.equal((await response.json()).signedIn,false);
+  }
 });
 
 test('a disabled sports grant does not invalidate an independently allowed portal',async t=>{

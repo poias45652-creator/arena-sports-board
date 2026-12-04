@@ -28,7 +28,7 @@ node --test tz-login-bookmark/test-*.mjs
 
 合成測試可確認協議、來源限制、清理、一次性傳送及打包一致性；不能替代實際 Chrome 書籤拖曳、執行、官方登入與星準完整登入驗收。
 
-本輪本地驗證：書籤 runtime／兩份實際壓縮產物 23 項、正式 controller 與真書籤契約 22 項、測試站 57 項全部通過。正式 session 讀取另有 29 項測試，涵蓋百家獨立權限、停用、到期、身分衝突及查詢期間改綁。既有 Chrome 測試 ZIP、正式 ZIP、Safari 腳本均未變更。
+本輪本地驗證：書籤 runtime／兩份實際壓縮產物 23 項、正式 controller 與真書籤契約 22 項、測試站 57 項全部通過。正式 session 讀取另有 31 項測試，涵蓋百家獨立權限、停用、到期、身分衝突及查詢期間改綁。既有 Chrome 測試 ZIP、正式 ZIP、Safari 腳本均未變更。
 
 先前 HAR 的首頁回應是 304，未列 CSP／COOP，不能據此證明目前允許書籤。參考：[MDN javascript: URLs](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/javascript)、[window.opener](https://developer.mozilla.org/en-US/docs/Web/API/Window/opener)、[postMessage](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage)。
 

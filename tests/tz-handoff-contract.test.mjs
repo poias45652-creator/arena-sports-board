@@ -13,7 +13,8 @@ test('handoff gate exposes only the exact public login methods and paths',async(
  for(const [path,methods] of [
   ['/api/tz-handoff',['GET','POST','DELETE']],
   ['/api/tz-handoff/submit',['POST','OPTIONS']],
-  ['/api/tz-handoff/complete',['POST']]
+  ['/api/tz-handoff/complete',['POST']],
+  ['/api/tz-handoff/session',['GET']]
  ]){
   for(const method of methods){
    for(const cookie of ['',VIEWER_COOKIE+'=expired-fixture']){
@@ -24,6 +25,8 @@ test('handoff gate exposes only the exact public login methods and paths',async(
  for(const [path,method] of [
   ['/api/tz-handoff','PATCH'],['/api/tz-handoff','OPTIONS'],
   ['/api/tz-handoff/submit','GET'],['/api/tz-handoff/complete','GET'],
+  ...['POST','PUT','PATCH','DELETE','OPTIONS','HEAD'].map(method=>['/api/tz-handoff/session',method]),
+  ['/api/tz-handoff/session/extra','GET'],['/api/tz-handoff/session-other','GET'],
   ['/api/tz-handoff/submit/extra','POST'],['/api/tz-handoff-other','POST'],
   ['/api/admin/accounts','POST']
  ])assert.equal((await gateRequest(new Request('https://site.test'+path,{method}),db)).status,401);

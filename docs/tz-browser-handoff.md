@@ -66,4 +66,6 @@ Render 已對本人正常登入後的同一憑證完成三種實際接口檢查�
 
 正式電腦入口啟用前，需確認正式域書籤、原會員 ID／權限一致、正式 session 成立與實際登入後導向。桌面書籤與手機助手分開驗收；桌面測試成功不宣稱手機已可用。
 
-本輪本地驗證：會員與授權 255 項、書籤雙產物 23 項、測試站 57 項、部署與設定 71 項均通過。正式 controller 與真書籤契約的 22 項、正式 session 的 29 項已包含在會員測試內。Next.js 正式建置（含 TypeScript）通過，隔離 PostgreSQL fixture 的正式建置 HTTP 檢查 73 項通過。原生 Chromium 另完成測試版四項與正式版五項回歸，所有 APP/TZ 網路均攔截，包含原生計時器、正常登入回應交接、換頁後返回及真 React 書籤連結。這些合成測試與使用者已驗收的獨立測試站桌面登入分開記錄；正式站會員權限與手機仍待實測。
+本輪本地驗證：會員與授權 257 項、書籤雙產物 23 項、測試站 57 項、部署與設定 71 項均通過。正式 controller 與真書籤契約的 22 項、正式 session 的 31 項已包含在會員測試內。Next.js 正式建置（含 TypeScript）通過，隔離 PostgreSQL fixture 的正式建置 HTTP 檢查 73 項通過。原生 Chromium 另完成測試版四項與正式版五項回歸，所有 APP/TZ 網路均攔截，包含原生計時器、正常登入回應交接、換頁後返回及真 React 書籤連結。這些合成測試與使用者已驗收的獨立測試站桌面登入分開記錄；正式站會員權限與手機仍待實測。
+
+上線前另修正外層 request gate：僅讓精確的 `GET /api/tz-handoff/session` 進入端點自己的授權檢查。原先只有百家 portal cookie 會在 gate 被視為沒有體育 session；現在 portal-only fixture 先經真 gate 再確認會員，其他方法／相似路徑／體育 API 仍受原限制。建置後執行 `npm run test:tz-handoff:http`，使用獨立 PostgreSQL 與合成百家橋接，驗證 Next proxy 全程。
