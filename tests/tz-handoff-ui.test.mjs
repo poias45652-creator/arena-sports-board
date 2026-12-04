@@ -34,7 +34,7 @@ const navigation = moduleUrl(replaceImports(compile('lib/admin-navigation.ts'), 
   './sport-navigation':moduleUrl('export const leaguePageHref=league=>"/?league="+league;'),
 }));
 const LoginPage = (await import(moduleUrl(replaceImports(
-  compile('app/login/page.tsx').replace(/import ['"]\.\/cover\.css['"];?/,''), {
+  compile('app/login/login-screen.tsx').replace(/import ['"]\.\/[^'"]+\.css['"];?/g,''), {
     ...commonImports,
     '@/lib/admin-navigation':navigation,
     '@/lib/login-source':moduleUrl(compile('lib/login-source.ts')),
@@ -46,6 +46,7 @@ const LoginPage = (await import(moduleUrl(replaceImports(
     './tz-handoff':moduleUrl('export default "TzHandoff";'),
     './tz-bookmark':moduleUrl('export default "TzBookmark"; export const BookmarkSetup="BookmarkSetup";'),
     './tz-mobile-bookmark':moduleUrl('export default "TzMobileBookmark"; export const MobileBookmarkSetup="MobileBookmarkSetup";'),
+    './tz-mobile-entry':moduleUrl(compile('app/login/tz-mobile-entry.ts')),
     './tz-bookmark-controller':moduleUrl('export const PRODUCTION_TZ_BOOKMARK_ORIGIN="https://arena-sports-board.onrender.com";'),
     './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
   },
@@ -102,10 +103,12 @@ const callbacks=(overrides={})=>({onComplete:assert.fail,onCancel:assert.fail,on
 function setup(t,{timers=false,search='',mobile=false}={}) {
   const original={fetch:globalThis.fetch,window:globalThis.window,harness:globalThis.__tzHandoffUiHarness,mobile:globalThis.__tzHandoffUiMobile};
   globalThis.__tzHandoffUiMobile=mobile;
-  const listeners=new Map(),redirects=[],copied=[];
+  const listeners=new Map(),redirects=[],copied=[],storage=new Map();
   globalThis.window={
-    location:{search,protocol:'https:',origin:'https://site.test',assign:path=>redirects.push(path)},setTimeout,clearTimeout,
-    navigator:{clipboard:{writeText:async value=>{copied.push(value);}}},
+    location:{search,pathname:'/login',href:'https://site.test/login'+search,protocol:'https:',origin:'https://site.test',assign:path=>redirects.push(path),replace:path=>redirects.push(path)},setTimeout,clearTimeout,
+    innerWidth:mobile?393:1280,
+    sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},
+    navigator:{userAgent:'fixture',maxTouchPoints:0,clipboard:{writeText:async value=>{copied.push(value);}}},
     addEventListener(type,fn) { if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn); },
     removeEventListener(type,fn) { listeners.get(type)?.delete(fn); },
   };
@@ -116,7 +119,7 @@ function setup(t,{timers=false,search='',mobile=false}={}) {
     if(original.harness===undefined)delete globalThis.__tzHandoffUiHarness;
     else globalThis.__tzHandoffUiHarness=original.harness;
   });
-  return {redirects,copied,emit:(type,event={})=>listeners.get(type)?.forEach(fn=>fn(event))};
+  return {redirects,copied,storage,emit:(type,event={})=>listeners.get(type)?.forEach(fn=>fn(event))};
 }
 
 test('server-ready status completes exactly once and scopes every request to its owner attempt',async t=>{
@@ -224,9 +227,11 @@ test('pagehide cancels and back-forward restoration clears the old pairing',asyn
   assert.deepEqual(calls,['DELETE']);assert.equal(message,'登入配對已中斷，請重新開始。');ui.unmount();
 });
 
-async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',mobile=false,timers=false}={}) {
-  const browser=setup(t,{mobile,timers}),calls=[];
-  window.location.origin=origin;window.top=window;
+async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',mobile=false,mobileEntry=false,search='',timers=false,completeCaptcha=true,confirmReady=true,prefill,storageUnavailable=false}={}) {
+  const browser=setup(t,{mobile,timers,search}),calls=[];
+  window.location.origin=origin;window.location.pathname=mobileEntry?'/login/mobile':'/login';window.location.href=origin+window.location.pathname+search;window.top=window;
+  if(prefill)for(const [key,value] of Object.entries(prefill))browser.storage.set(key,value);
+  if(storageUnavailable)Object.defineProperty(window,'sessionStorage',{get(){throw Error('blocked storage');}});
   globalThis.fetch=async(path,options={})=>{
     calls.push({path,...options});
     if(options.method==='POST') {
@@ -240,10 +245,11 @@ async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled
     if(path==='/api/tz-login-config')return Response.json({required:true,provider:'turnstile',siteKey:'official-fixture-key',action:'login'});
     throw new Error('Unexpected test request: '+path);
   };
-  const ui=renderer(LoginPage);ui.render();await flush();
-  nodes(ui.render()).find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:username}});
+  const ui=renderer(LoginPage,{mobileEntry});ui.render();await flush();
+  if(username!==null)nodes(ui.render()).find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:username}});
   ui.render();await flush();let tree=nodes(ui.render());
-  for(const node of tree.filter(node=>node.type==='TurnstileWidget'))node.props.onToken(node.props.source==='tz'?'official-captcha-fixture':'site-captcha-fixture');
+  if(completeCaptcha)for(const node of tree.filter(node=>node.type==='TurnstileWidget'))node.props.onToken(node.props.source==='tz'?'official-captcha-fixture':'site-captcha-fixture');
+  if(confirmReady)tree.find(node=>node.type==='input'&&node.props.type==='checkbox')?.props.onChange({target:{checked:true}});
   const password=tree.find(node=>node.type==='Input'&&node.props.id==='login-password');
   if(password)password.props.onChange({target:{value:'password-fixture'}});
   tree=nodes(ui.render());
@@ -269,8 +275,97 @@ test('bookmark handoff takes priority over the browser relay but retains the sit
   assert.deepEqual(page.browser.redirects,['/platforms']);page.ui.unmount();
 });
 
-test('mobile handoff selects the mobile setup and dialog while preserving site CAPTCHA and platform routing',async t=>{
-  const page=await preparedPage(t,{mobile:true,browserEnabled:true});
+test('the initial mobile button navigates before CAPTCHA, pairing or TZ launch',async t=>{
+  const page=await preparedPage(t,{mobile:true,completeCaptcha:false});
+  window.open=()=>assert.fail('The initial mobile button must not launch TZ');
+  const button=page.tree.find(node=>node.type==='Button'&&node.props.type==='submit');
+  assert.equal(button.props.disabled,false);
+  await page.submit();
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  assert.equal(page.browser.redirects.length,1);
+  const destination=new URL(page.browser.redirects[0],window.location.origin);
+  assert.equal(destination.pathname,'/login/mobile');
+  assert.equal(destination.searchParams.has('username'),false);
+  assert.equal(destination.href.includes(PAIR_SECRET),false);
+  const saved=[...page.browser.storage.values()].map(value=>JSON.parse(value));
+  assert.equal(saved.length,1);assert.equal(saved[0].username,'fixture-tz');
+  assert.deepEqual(Object.keys(saved[0]).sort(),['savedAt','username']);
+  assert.equal(nodes(page.ui.render()).some(node=>['TzBookmark','TzMobileBookmark','TzBrowserLogin'].includes(node.type)),false);
+  page.ui.unmount();
+});
+
+test('the existing mobile=1 link opens the dedicated mobile entry even on a wide viewport',async t=>{
+  const page=await preparedPage(t,{mobile:false,search:'?mobile=1&portal=1',completeCaptcha:false,username:null});
+  assert.deepEqual(page.browser.redirects,['/login/mobile?portal=1']);
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
+});
+
+for(const [key,value] of [
+  ['portal','1'],['basketball','league=KBL&view=analysis'],
+  ['football','/?league=FOOTBALL&competition=hkg.1'],
+])test(`mobile navigation preserves the requested ${key} destination without credentials`,async t=>{
+  const search='?'+new URLSearchParams({[key]:value,username:'do-not-copy',password:'do-not-copy',token:'do-not-copy'});
+  const page=await preparedPage(t,{mobile:true,search,completeCaptcha:false});
+  await page.submit();
+  const destination=new URL(page.browser.redirects[0],window.location.origin);
+  assert.equal(destination.searchParams.get(key),value);
+  for(const secret of ['username','password','token'])assert.equal(destination.searchParams.has(secret),false);
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
+});
+
+test('blocked sessionStorage cannot prevent entering the mobile setup page',async t=>{
+  const page=await preparedPage(t,{mobile:true,completeCaptcha:false,storageUnavailable:true});
+  await page.submit();
+  assert.equal(new URL(page.browser.redirects[0],window.location.origin).pathname,'/login/mobile');
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
+});
+
+test('the mobile setup restores only the supplied account and forces mobile pairing on a wide viewport',async t=>{
+  const main=await preparedPage(t,{mobile:true,completeCaptcha:false});
+  await main.submit();const prefill=Object.fromEntries(main.browser.storage);main.ui.unmount();
+  const page=await preparedPage(t,{mobile:false,mobileEntry:true,username:null,prefill});
+  assert.equal(page.tree.find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.value,'fixture-tz');
+  assert.ok(page.tree.some(node=>node.type==='MobileBookmarkSetup'));
+  await page.submit();
+  assert.equal(page.calls.find(call=>call.method==='POST').path,'/api/tz-handoff?mobile=1');
+  const handoff=nodes(page.ui.render()).find(node=>node.type==='TzMobileBookmark');
+  assert.equal(handoff.props.inline,true);
+  assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzBookmark'),false);page.ui.unmount();
+});
+
+test('mobile setup cannot create a pairing before Safari and bookmark readiness is confirmed',async t=>{
+  const page=await preparedPage(t,{mobileEntry:true,confirmReady:false});
+  assert.equal(page.tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+  await page.submit();assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
+});
+
+test('the standalone mobile entry still requires the fresh site CAPTCHA before pairing',async t=>{
+  const page=await preparedPage(t,{mobileEntry:true,completeCaptcha:false});
+  assert.equal(page.tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+  await page.submit();
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
+});
+
+test('mobile cancellation returns to the same setup and a new attempt requires a fresh CAPTCHA',async t=>{
+  const page=await preparedPage(t,{mobileEntry:true});
+  await page.submit();
+  const handoff=nodes(page.ui.render()).find(node=>node.type==='TzMobileBookmark');
+  assert.ok(handoff);handoff.props.onCancel();
+  let tree=nodes(page.ui.render());
+  assert.equal(tree.some(node=>node.type==='TzMobileBookmark'),false);
+  assert.equal(tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+  await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  assert.equal(page.calls.filter(call=>call.method==='POST').length,1);
+  tree.find(node=>node.type==='TurnstileWidget').props.onToken('refreshed-captcha');
+  tree=nodes(page.ui.render());await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  const posts=page.calls.filter(call=>call.method==='POST');
+  assert.equal(posts.length,2);assert.equal(JSON.parse(posts[1].body).turnstileToken,'refreshed-captcha');
+  assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
+});
+
+test('mobile handoff selects the mobile setup and inline handoff while preserving site CAPTCHA and platform routing',async t=>{
+  const page=await preparedPage(t,{mobile:true,mobileEntry:true,browserEnabled:true});
   assert.ok(page.tree.some(node=>node.type==='MobileBookmarkSetup'&&node.props.supported===true));
   assert.equal(page.tree.some(node=>node.type==='BookmarkSetup'),false);
   assert.equal(page.tree.filter(node=>node.type==='TurnstileWidget').length,1);
@@ -290,7 +385,7 @@ test('mobile handoff selects the mobile setup and dialog while preserving site C
 test('mobile handoff applies the real server-clock normalization and debits the monotonic request duration',async t=>{
   let monotonic=100;
   t.mock.method(performance,'now',()=>monotonic);
-  const page=await preparedPage(t,{mobile:true,timers:true,postHandler(path){
+  const page=await preparedPage(t,{mobile:true,mobileEntry:true,timers:true,postHandler(path){
     assert.equal(path,'/api/tz-handoff?mobile=1');
     monotonic+=250;
     const serverNow=Date.now()+60000;
@@ -304,7 +399,7 @@ test('mobile handoff applies the real server-clock normalization and debits the 
 
 test('a viewport change during mobile pairing cannot switch the active login back to the desktop controller',async t=>{
   let release;
-  const page=await preparedPage(t,{mobile:true,postHandler:()=>new Promise(resolve=>{release=resolve;})});
+  const page=await preparedPage(t,{mobile:true,mobileEntry:true,postHandler:()=>new Promise(resolve=>{release=resolve;})});
   const pending=page.submit();
   globalThis.__tzHandoffUiMobile=false;page.ui.render();
   release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow:Date.now(),expiresAt:Date.now()+180000}));
@@ -317,7 +412,7 @@ test('a viewport change during mobile pairing cannot switch the active login bac
 });
 
 test('mobile pairing without server clock is revoked before opening the mobile login dialog',async t=>{
-  const page=await preparedPage(t,{mobile:true,startResult:{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180000}});
+  const page=await preparedPage(t,{mobile:true,mobileEntry:true,startResult:{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180000}});
   await page.submit();
   const tree=nodes(page.ui.render());
   assert.equal(tree.some(node=>node.type==='TzMobileBookmark'||node.type==='TzBookmark'),false);

@@ -10,7 +10,7 @@ const steps=[
   {title:'加入 Safari 書籤',where:'Safari 選單',description:'打開「分享」，選「加入書籤」，名稱填「星準登入（手機版）」。',note:'分享按鈕若沒顯示，先點 Safari 的「⋯」選單。'},
   {title:'點「編輯」，再選書籤',where:'Safari 書籤清單',description:'打開書籤清單，點「編輯」，再點「星準登入（手機版）」。',note:'不用長按。先點「編輯」，才能修改書籤網址。'},
   {title:'整段換掉「網址」',where:'編輯書籤',description:'保留書籤名稱。把網址全部刪掉，貼上剛複製的程式碼，再儲存。',note:'網址最前面要是 javascript:，不是 https://。'},
-  {title:'回星準，開啟 TZ',where:'回到原星準分頁',description:'輸入 TZ 帳號，按「下一步：連接 TZ 登入」，再按「開啟 TZ 並登入」。',note:'保留星準分頁，使用這次新開的 TZ 分頁。'},
+  {title:'回手機登入頁，開啟 TZ',where:'回到星準手機登入頁',description:'確認 TZ 帳號，勾選「我已用 Safari 開啟，並存好正式書籤」。完成星準安全驗證後，按「書籤已存好，準備登入」，再按「開啟 TZ 並登入」。',note:'若還在原登入頁，先按「下一步：連接 TZ 登入」進入手機頁。保留手機頁，使用這次新開的 TZ 分頁。'},
   {title:'先點書籤，再登入',where:'在新開的 TZ 分頁',description:'先開 Safari 書籤，點「星準登入（手機版）」。等「星準｜已就緒」再驗證及登入。',note:'每次登入都要點書籤。只有看到「已就緒」才繼續。'},
 ];
 
@@ -57,7 +57,7 @@ function TutorialPicture({step}:{step:number}){
         <div className="flex flex-wrap items-center justify-center gap-1 rounded-lg bg-[#34495d] px-2 py-2 text-xs font-semibold text-white"><span className="px-2 py-1">全選</span><span aria-hidden="true">→</span><span className="px-2 py-1">刪除</span><span aria-hidden="true">→</span><span className="rounded bg-[#f0cd85] px-3 py-1 text-[#28200e]">貼上</span></div>
       </>}
       {step===4&&<>
-        <div className="space-y-3 rounded-lg bg-[#081723] p-4 text-white"><p className="text-xl font-bold text-[#f4d58f]">星準</p><p className="text-sm text-slate-300">輸入你的 TZ 帳號</p><div className="rounded-lg border border-[#bd9b5c] px-3 py-3 text-sm text-slate-400">你的 TZ 帳號</div><div className="rounded-lg border border-[#bd9b5c] px-2 py-3 text-center text-sm text-[#e8c477]">下一步：連接 TZ 登入</div></div>
+        <div className="space-y-3 rounded-lg bg-[#081723] p-4 text-white"><p className="text-xl font-bold text-[#f4d58f]">星準</p><p className="text-sm text-slate-300">手機登入頁 · 確認 TZ 帳號</p><div className="rounded-lg border border-[#bd9b5c] px-3 py-3 text-sm text-slate-400">你的 TZ 帳號</div><p className="flex items-start gap-2 text-sm text-[#a4dfc3]"><Check size={18} className="shrink-0" aria-hidden="true"/>已用 Safari 開啟，並存好正式書籤</p><div className="rounded-lg border border-[#bd9b5c] px-2 py-3 text-center text-sm text-[#e8c477]">書籤已存好，準備登入</div></div>
         <p className="text-center text-sm text-[#64778a]" aria-hidden="true">↓</p>
         <div className="rounded-lg bg-[#e8c477] px-3 py-3 text-center text-[15px] font-bold text-[#201a0b] ring-2 ring-[#cf6941] ring-offset-2 ring-offset-[#edf2f7]">開啟 TZ 並登入 →</div>
       </>}
