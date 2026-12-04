@@ -2,12 +2,15 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {loginLandingPage} from '@/lib/admin-navigation';
 import {loginSource} from '@/lib/login-source';
+import {normalizeMobileHandoffExpiry} from '@/lib/tz-mobile-handoff-clock';
+import {useIsMobile} from '@/hooks/use-mobile';
 import {Eye,EyeOff,Gamepad2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import TurnstileWidget from './turnstile-widget';
 import TzBrowserLogin,{type BrowserLoginSession,type LoginResult} from './tz-browser-login';
 import type {TzHandoffSession} from './tz-handoff';
 import TzBookmark,{BookmarkSetup} from './tz-bookmark';
+import TzMobileBookmark,{MobileBookmarkSetup} from './tz-mobile-bookmark';
 import {PRODUCTION_TZ_BOOKMARK_ORIGIN} from './tz-bookmark-controller';
 import './cover.css';
 import {useLoginViewport} from './use-login-viewport';
@@ -23,6 +26,8 @@ function memberDestination(){
  return ['NBL','KBL'].includes(params.get('league')||'')?'/?'+params.toString():'/?league=MLB&view=analysis';
 }
 export default function Login(){
+ const isMobile=useIsMobile();
+ const [handoffMobile,setHandoffMobile]=useState(false);
  const [showPassword,setShowPassword]=useState(false);
  const [tzBrowserLoginEnabled,setTzBrowserLoginEnabled]=useState(false);
  const [browserLogin,setBrowserLogin]=useState<BrowserLoginSession|null>(null);
@@ -73,14 +78,18 @@ export default function Login(){
   const body=JSON.stringify(usesExternalLogin?{username:account,turnstileToken,portal}:{username:account,password,turnstileToken,...(needsSourceCaptcha?{sourceCaptchaToken}:{})});
   setPassword('');setShowPassword(false);
   try{
-   const r=await fetch(usesHandoffLogin?'/api/tz-handoff':usesBrowserLogin?'/api/tz-browser-login':portal?'/api/session?portal=1':'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(usesBrowserLogin?40000:25000)});
+   const mobileHandoff=usesHandoffLogin&&isMobile;
+   const requestStarted=mobileHandoff?performance.now():0;
+   const r=await fetch(usesHandoffLogin?(mobileHandoff?'/api/tz-handoff?mobile=1':'/api/tz-handoff'):usesBrowserLogin?'/api/tz-browser-login':portal?'/api/session?portal=1':'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(usesBrowserLogin?40000:25000)});
    const d=await r.json();if(!r.ok)throw new Error(typeof d.error==='string'?d.error:'登入失敗');
    if(usesHandoffLogin){
     const attemptId=typeof d.attemptId==='string'&&/^[0-9a-f]{64}$/.test(d.attemptId)?d.attemptId:'';
     const cancelStarted=()=>attemptId?fetch('/api/tz-handoff',{method:'DELETE',headers:{'X-TZ-Login-Attempt':attemptId},cache:'no-store',keepalive:true,signal:AbortSignal.timeout(10000)}).catch(()=>{}):Promise.resolve();
     if(!mounted.current||generation!==loginGeneration.current){await cancelStarted();return;}
-    if(!attemptId||typeof d.pairSecret!=='string'||!/^[0-9a-f]{64}$/.test(d.pairSecret)||!Number.isSafeInteger(d.expiresAt)||d.expiresAt<=Date.now()||d.expiresAt>Date.now()+180000){await cancelStarted();throw new Error('TZ 登入配對未能建立，請重新嘗試。');}
-    setHandoffLogin({attemptId,pairSecret:d.pairSecret,username:account,expiresAt:d.expiresAt});setPhase('等待 TZ 登入…');return;
+    let expiresAt=d.expiresAt;
+    if(mobileHandoff){try{expiresAt=normalizeMobileHandoffExpiry(d,performance.now()-requestStarted,Date.now());}catch(error){await cancelStarted();throw error;}}
+    if(!attemptId||typeof d.pairSecret!=='string'||!/^[0-9a-f]{64}$/.test(d.pairSecret)||!Number.isSafeInteger(expiresAt)||expiresAt<=Date.now()||expiresAt>Date.now()+180000){await cancelStarted();throw new Error('TZ 登入配對未能建立，請重新嘗試。');}
+    setHandoffMobile(mobileHandoff);setHandoffLogin({attemptId,pairSecret:d.pairSecret,username:account,expiresAt});setPhase('等待 TZ 登入…');return;
    }
    if(usesBrowserLogin){
     const attemptId=typeof d.attemptId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(d.attemptId)?d.attemptId:'';
@@ -102,6 +111,6 @@ export default function Login(){
       {showPassword?<EyeOff size={19} aria-hidden="true"/>:<Eye size={19} aria-hidden="true"/>}
     </button>
   </div>
-</div>}{usesHandoffLogin&&<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&<p>正在讀取登入設定，若久未完成請重新整理。</p>}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending||(usesHandoffLogin&&!bookmarkSupported)}>{busy?phase:usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form><div className="xz-login-footer flex flex-wrap items-center gap-3"><p className="text-sm text-slate-400">網站不保存密碼。</p><div className="xz-login-actions grid w-full grid-cols-3 gap-2 sm:gap-3"><Button asChild variant="destructive" className="h-9 min-w-0 bg-red-600 px-2 sm:px-4 text-sm font-bold text-white hover:bg-red-700"><a href="https://line.me/ti/p/ZuZetvA6NY" target="_blank" rel="noopener noreferrer" aria-label="聯繫作者，開啟 LINE（另開視窗）">聯繫作者</a></Button><Button asChild className="h-9 min-w-0 bg-[#ffd538] px-2 sm:px-4 text-sm font-bold text-slate-950 hover:bg-[#ffe06d]"><a href="/free-trial">免費推薦</a></Button><Button asChild className="xz-login-game h-9 min-w-0 px-2 text-sm font-bold"><a href="/game-life" aria-label="遊戲人生，進入星準體育人生模擬器"><Gamepad2 className="xz-login-game-icon" aria-hidden="true"/><span>遊戲人生</span></a></Button></div></div></section>{handoffLogin&&<TzBookmark key={handoffLogin.attemptId} session={handoffLogin} onComplete={finishBrowserLogin} onCancel={()=>resetLogin()} onError={resetLogin}/>}
+</div>}{usesHandoffLogin&&(isMobile?<MobileBookmarkSetup supported={bookmarkSupported} disabled={busy}/>:<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>)}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&<p>正在讀取登入設定，若久未完成請重新整理。</p>}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending||(usesHandoffLogin&&!bookmarkSupported)}>{busy?phase:usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form><div className="xz-login-footer flex flex-wrap items-center gap-3"><p className="text-sm text-slate-400">網站不保存密碼。</p><div className="xz-login-actions grid w-full grid-cols-3 gap-2 sm:gap-3"><Button asChild variant="destructive" className="h-9 min-w-0 bg-red-600 px-2 sm:px-4 text-sm font-bold text-white hover:bg-red-700"><a href="https://line.me/ti/p/ZuZetvA6NY" target="_blank" rel="noopener noreferrer" aria-label="聯繫作者，開啟 LINE（另開視窗）">聯繫作者</a></Button><Button asChild className="h-9 min-w-0 bg-[#ffd538] px-2 sm:px-4 text-sm font-bold text-slate-950 hover:bg-[#ffe06d]"><a href="/free-trial">免費推薦</a></Button><Button asChild className="xz-login-game h-9 min-w-0 px-2 text-sm font-bold"><a href="/game-life" aria-label="遊戲人生，進入星準體育人生模擬器"><Gamepad2 className="xz-login-game-icon" aria-hidden="true"/><span>遊戲人生</span></a></Button></div></div></section>{handoffLogin&&(handoffMobile?<TzMobileBookmark key={handoffLogin.attemptId} session={handoffLogin} onComplete={finishBrowserLogin} onCancel={()=>resetLogin()} onError={resetLogin}/>:<TzBookmark key={handoffLogin.attemptId} session={handoffLogin} onComplete={finishBrowserLogin} onCancel={()=>resetLogin()} onError={resetLogin}/>)}
 {browserLogin&&<TzBrowserLogin key={browserLogin.attemptId} session={browserLogin} onComplete={finishBrowserLogin} onCancel={()=>resetLogin()} onError={resetLogin}/>}</main>;
 }
