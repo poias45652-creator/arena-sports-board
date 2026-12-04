@@ -68,19 +68,57 @@ test('only allowlisted static pages load with self-hosted scripts and strict CSP
  for(const path of ['/server.ts','/README.md','/api/admin/accounts','/../server.ts'])assert.equal((await f.request(path)).status,404);
 });
 
-test('mobile entry has separate assets while the original desktop route is unchanged',async t=>{
+test('legacy mobile entry forwards only to the original production mobile login while desktop stays unchanged',async t=>{
  const f=await fixture(t);
  const desktop=await f.request('/bookmark'),mobile=await f.request('/bookmark?mobile=1');
- assert.equal(mobile.status,200);
+ assert.equal(mobile.status,303);
+ assert.equal(mobile.headers.location,'https://arena-sports-board.onrender.com/login?mobile=1');
+ assert.equal(mobile.headers['cache-control'],'no-store');
+ assert.equal(mobile.headers['referrer-policy'],'no-referrer');
+ assert.deepEqual(mobile.cookies,[]);
+ assert.equal(desktop.status,200);
  assert.match(desktop.text,/src="\/bookmark-client.js"/);
  assert.doesNotMatch(desktop.text,/mobile-bookmark-client/);
- assert.match(mobile.text,/src="\/mobile-bookmark-client.js"/);
- assert.match(mobile.text,/readonly/);
- assert.doesNotMatch(mobile.text,/拖到書籤列|Chrome 助手|\/login"/);
+ assert.match(mobile.text,/正式手機登入頁/);
+ assert.doesNotMatch(mobile.text,/mobile-bookmark-client|測試登入完成/);
+ for(const method of ['POST','HEAD']){
+  const response=await f.request('/bookmark?mobile=1',{method});
+  assert.equal(response.status,404);assert.equal(response.headers.location,undefined);
+ }
  for(const path of ['/mobile-bookmark-client.js','/mobile-bookmark-setup.js','/mobile-bookmark.css','/mobile-bookmarklet-data.js']){
   const response=await f.request(path);assert.equal(response.status,200);assert.equal(response.headers['cache-control'],'no-store');
  }
  for(const path of ['/bookmark?mobile=0','/bookmark?mobile=1&x=1','/bookmark?mobile=1&mobile=1','/api/test-config?mobile=1','/api/tz-handoff?mobile=1&x=1'])assert.equal((await f.request(path)).status,400);
+});
+
+test('mobile forwarding never promotes or forwards a signed-in test session',async t=>{
+ const f=await fixture(t);
+ const started=await f.request('/api/tz-handoff',{method:'POST',body:{username:'member1'}}),pair=JSON.parse(started.text);
+ assert.equal((await f.request('/api/tz-handoff/submit',{method:'POST',body:{attemptId:pair.attemptId,pairSecret:pair.pairSecret,token}})).status,200);
+ const completed=await f.request('/api/tz-handoff/complete',{method:'POST',cookie:jar(started),headers:{'X-TZ-Login-Attempt':pair.attemptId}});
+ assert.equal(completed.status,200);
+ const cookie=jar(completed),before=await f.request('/api/test-session',{cookie});
+ assert.equal(JSON.parse(before.text).signedIn,true);
+ const attemptsBefore=f.db.sql.prepare('SELECT * FROM tz_binding_attempts').all();
+ const result=await f.request('/bookmark?mobile=1',{cookie:cookie+'; '+jar(started)});
+ assert.equal(result.status,303);
+ assert.equal(result.headers.location,'https://arena-sports-board.onrender.com/login?mobile=1');
+ assert.deepEqual(result.cookies,[]);
+ assert.doesNotMatch(result.headers.location+result.text,/member1|tz:123|attemptId|pairSecret|token|signedIn/);
+ assert.equal((await f.request('/api/test-session',{cookie})).text,before.text);
+ assert.deepEqual(f.db.sql.prepare('SELECT * FROM tz_binding_attempts').all(),attemptsBefore);
+});
+
+test('mobile forwarding leaves an active legacy owner attempt intact',async t=>{
+ const f=await fixture(t);
+ const active=await f.request('/api/tz-handoff?mobile=1',{method:'POST',body:{username:'member1'}});
+ assert.equal(active.status,200);
+ const before=f.db.sql.prepare('SELECT * FROM tz_binding_attempts').all();
+ const result=await f.request('/bookmark?mobile=1',{cookie:jar(active)});
+ assert.equal(result.status,303);assert.deepEqual(result.cookies,[]);
+ assert.deepEqual(f.db.sql.prepare('SELECT * FROM tz_binding_attempts').all(),before);
+ const state=await f.request('/api/tz-handoff',{cookie:jar(active),headers:{'X-TZ-Login-Attempt':JSON.parse(active.text).attemptId}});
+ assert.equal(state.status,200);assert.equal(JSON.parse(state.text).status,'pending');
 });
 
 test('mobile start returns precise server time with the original stored expiry and owner cookie',async t=>{

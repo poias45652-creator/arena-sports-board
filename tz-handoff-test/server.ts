@@ -146,6 +146,11 @@ export function createTestApp(config:TestConfig,{fetcher=fetch,assetRoot=new URL
  };
  const dispatch=async(request:Request,raw:Buffer)=>{
   const url=new URL(request.url),path=url.pathname,method=request.method,mobile=url.search==='?mobile=1';
+  // The approved mobile flow now lives in the original production login.
+  // A test session is not a production login; forward no identity or secrets.
+  if(path==='/bookmark'&&mobile&&method==='GET')return new Response('手機登入已整合至正式星準，正在前往正式手機登入頁。',{
+   status:303,headers:{...baseHeaders,'Content-Type':'text/plain; charset=utf-8',Location:'https://arena-sports-board.onrender.com/login?mobile=1'}
+  });
   if(path==='/health'&&method==='GET')return json({ok:true,testOnly:true});
   if(path==='/api/test-config'&&method==='GET')return json({username:config.username,officialUrl:'https://www.tz6868.com/login?id=login',expiresIn:180,testOnly:true});
   if(path==='/api/test-session'){
