@@ -77,7 +77,7 @@ test('mobile entry has separate assets while the original desktop route is uncha
  assert.match(mobile.text,/src="\/mobile-bookmark-client.js"/);
  assert.match(mobile.text,/readonly/);
  assert.doesNotMatch(mobile.text,/拖到書籤列|Chrome 助手|\/login"/);
- for(const path of ['/mobile-bookmark-client.js','/mobile-bookmark-setup.js','/mobile-bookmark.css']){
+ for(const path of ['/mobile-bookmark-client.js','/mobile-bookmark-setup.js','/mobile-bookmark.css','/mobile-bookmarklet-data.js']){
   const response=await f.request(path);assert.equal(response.status,200);assert.equal(response.headers['cache-control'],'no-store');
  }
  for(const path of ['/bookmark?mobile=0','/bookmark?mobile=1&x=1','/bookmark?mobile=1&mobile=1','/api/test-config?mobile=1','/api/tz-handoff?mobile=1&x=1'])assert.equal((await f.request(path)).status,400);

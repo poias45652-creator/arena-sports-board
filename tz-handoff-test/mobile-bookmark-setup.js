@@ -1,4 +1,4 @@
-import {BOOKMARKLET_URL} from './bookmarklet-data.js';
+import {BOOKMARKLET_URL} from './mobile-bookmarklet-data.js';
 
 // Keep Markdown-significant characters percent-encoded through copy/paste.
 // This changes only the URL representation, never the decoded program.

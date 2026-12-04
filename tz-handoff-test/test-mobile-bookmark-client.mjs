@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {createMobileBookmarkLoginApp} from './mobile-bookmark-client.js';
-import {createBookmarkRuntime} from '../tz-login-bookmark/runtime.js';
+import {createMobileBookmarkRuntime as createBookmarkRuntime} from '../tz-login-bookmark/mobile-runtime.js';
 
 const APP='https://xingzhun-tz-handoff-test.onrender.com',TZ='https://www.tz6868.com';
 const ATTEMPT='a'.repeat(64),SECRET='b'.repeat(64),CLIENT='c'.repeat(32),TOKEN='eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.c3ludGhldGlj';

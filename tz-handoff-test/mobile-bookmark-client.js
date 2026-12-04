@@ -291,7 +291,7 @@ export function createMobileBookmarkLoginApp({document,window,bookmarkletUrl,fet
 }
 
 if(typeof document!=='undefined'&&typeof window!=='undefined'){
-  import('/bookmarklet-data.js').then(({BOOKMARKLET_URL})=>{
+  import('/mobile-bookmarklet-data.js').then(({BOOKMARKLET_URL})=>{
     const app=createMobileBookmarkLoginApp({document,window,bookmarkletUrl:BOOKMARKLET_URL});void app.init();
   }).catch(()=>{
     document.getElementById('bookmark-hint').textContent='書籤載入失敗，請重新整理手機測試頁。';

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-import {BOOKMARKLET_URL} from './bookmarklet-data.js';
+import {BOOKMARKLET_URL} from './mobile-bookmarklet-data.js';
 
 const source=(await readFile(new URL('./mobile-bookmark-setup.js',import.meta.url),'utf8')).replace(/^import[^\n]+\n/,'');
 function fixture(writeText){

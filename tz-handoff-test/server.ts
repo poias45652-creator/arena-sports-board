@@ -199,6 +199,7 @@ export function createTestApp(config:TestConfig,{fetcher=fetch,assetRoot=new URL
    '/':['index.html','text/html; charset=utf-8'],'/login':['index.html','text/html; charset=utf-8'],'/success':['index.html','text/html; charset=utf-8'],
    '/bookmark':[mobile?'mobile-bookmark.html':'bookmark.html','text/html; charset=utf-8'],
    '/mobile-bookmark-client.js':['mobile-bookmark-client.js','text/javascript; charset=utf-8'],
+   '/mobile-bookmarklet-data.js':['mobile-bookmarklet-data.js','text/javascript; charset=utf-8'],
    '/mobile-bookmark-setup.js':['mobile-bookmark-setup.js','text/javascript; charset=utf-8'],
    '/mobile-bookmark.css':['mobile-bookmark.css','text/css; charset=utf-8'],
    '/bookmark-client.js':['bookmark-client.js','text/javascript; charset=utf-8'],
