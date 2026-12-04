@@ -2,13 +2,13 @@ import type {LoginResult} from './tz-browser-login';
 import type {TzHandoffSession} from './tz-handoff';
 
 export const PRODUCTION_TZ_BOOKMARK_ORIGIN='https://arena-sports-board.onrender.com';
-const TZ_ORIGIN='https://www.tz6868.com',TZ_LOGIN=TZ_ORIGIN+'/login?id=login';
+const TZ_ORIGIN='https://www.tz6868.com',TZ_LOGIN=TZ_ORIGIN+'/';
 const ENDPOINT='/api/tz-handoff',CHANNEL='xingzhun-tz-bookmark';
 const HEX=/^[a-f0-9]{64}$/,NONCE=/^[a-f0-9]{32}$/;
 const validName=(value:unknown):value is string=>typeof value==='string'&&!!value.trim()&&value.length<=128&&!/[\x00-\x1f\x7f]/.test(value);
 const validToken=(value:unknown):value is string=>typeof value==='string'&&value.length<=3000&&/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value);
 const errorText=(value:unknown,fallback:string)=>typeof value==='string'&&value.length>0&&value.length<=240?value:fallback;
-const publicErrors:Record<string,string>={cancelled:'書籤已取消登入，請重新開始。',expired:'登入連線已逾時，請重新開始。',handshake_timeout:'書籤無法連回此頁，請重試或改用助手。',account_mismatch:'TZ 登入帳號與本次帳號不符。',official_login_failed:'TZ 尚未完成登入，請重新開始。',observer_unavailable:'書籤無法準備登入，請改用助手。',invalid_response:'無法確認 TZ 登入回應，請重新開始。',page_closed:'TZ 頁面已離開本次登入，請重新開始。'};
+const publicErrors:Record<string,string>={cancelled:'書籤已取消登入，請重新開始。',expired:'登入連線已逾時，請重新開始。',handshake_timeout:'書籤無法連回此頁，請重新開始登入。',account_mismatch:'TZ 登入帳號與本次帳號不符。',official_login_failed:'TZ 尚未完成登入，請重新開始。',observer_unavailable:'書籤無法準備登入，請重新開始登入。',invalid_response:'無法確認 TZ 登入回應，請重新開始。',page_closed:'TZ 頁面已離開本次登入，請重新開始。'};
 export type BookmarkPhase='ready'|'waiting'|'submitting'|'completing'|'cancelling'|'done'|'error';
 export type BookmarkState={phase:BookmarkPhase;message:string};
 type Options={
@@ -76,7 +76,7 @@ export function createTzBookmarkController(options:Options){
   function watchPopup(target:Job,version:number){
     if(!live(version)||job!==target||target.tokenAccepted)return;
     let closed=true;try{closed=target.popup.closed;}catch{}
-    if(closed){void cancel('TZ 分頁已關閉或連線已中斷，請重試或改用助手。');return;}
+    if(closed){void cancel('TZ 分頁已關閉或連線已中斷，請重新開始登入。');return;}
     windowTimer=later(()=>watchPopup(target,version),1000);
   }
   function verifiedIdentity(data:any){
@@ -115,7 +115,7 @@ export function createTzBookmarkController(options:Options){
     }catch(cause){
       if(!live(version))return;
       phase='waiting';
-      const text=cause instanceof Error&&!['AbortError','TimeoutError','TypeError','SyntaxError'].includes(cause.name)&&cause.message!=='invalid_response'?cause.message:'登入核實未完成，請重試或改用助手。';
+      const text=cause instanceof Error&&!['AbortError','TimeoutError','TypeError','SyntaxError'].includes(cause.name)&&cause.message!=='invalid_response'?cause.message:'登入核實未完成，請重新開始登入。';
       await cancel(text);
     }
   }
@@ -132,7 +132,7 @@ export function createTzBookmarkController(options:Options){
     }catch{
       if(!live(version)||phase==='completing')return;
       try{post(target,'result',{attemptId:session.attemptId,status:'failed'});}catch{}
-      await cancel('TZ 身分核實未完成，請重試或改用助手。');
+      await cancel('TZ 身分核實未完成，請重新開始登入。');
     }finally{token=undefined;body=undefined;pairSecret=undefined;}
   }
   function schema(data:any){
@@ -149,14 +149,14 @@ export function createTzBookmarkController(options:Options){
       target.clientNonce=data.clientNonce;target.stage='challenge';
       // The user has the pair's full lifetime to find and click the bookmark.
       // Its handshake deadline starts only after the bookmark actually runs.
-      handshakeTimer=later(()=>{if(live(version))void cancel('書籤連接逾時，請重試或改用助手。');},45000);
-      try{post(target,'challenge');}catch{void cancel('書籤無法連回此頁，請改用助手。');}return;
+      handshakeTimer=later(()=>{if(live(version))void cancel('書籤連接逾時，請重新開始登入。');},45000);
+      try{post(target,'challenge');}catch{void cancel('書籤無法連回此頁，請重新開始登入。');}return;
     }
     if(data.clientNonce!==target.clientNonce||data.ownerNonce!==target.ownerNonce)return;
     if(data.type==='ready'){
       if(target.stage!=='challenge')return;
       target.stage='awaiting-armed';
-      try{post(target,'start',{publicContext:{attemptId:session.attemptId,username:session.username,expiresAt:session.expiresAt}});}catch{void cancel('書籤無法啟動，請改用助手。');}return;
+      try{post(target,'start',{publicContext:{attemptId:session.attemptId,username:session.username,expiresAt:session.expiresAt}});}catch{void cancel('書籤無法啟動，請重新開始登入。');}return;
     }
     if(data.type==='error'){
       if(target.tokenAccepted||!Object.hasOwn(publicErrors,data.code))return;
@@ -166,7 +166,7 @@ export function createTzBookmarkController(options:Options){
     if(data.attemptId!==session.attemptId)return;
     if(data.type==='armed'){
       if(target.stage!=='awaiting-armed')return;
-      target.stage='armed';clear(handshakeTimer);handshakeTimer=undefined;update('waiting','書籤已準備，請在 TZ 完成本人驗證與登入。');return;
+      target.stage='armed';clear(handshakeTimer);handshakeTimer=undefined;update('waiting','書籤已準備，請使用 TZ 首頁上方的登入欄完成驗證與登入。');return;
     }
     if(data.type!=='login'||target.stage!=='armed'||target.tokenAccepted)return;
     if(!validToken(data.token)){void cancel('書籤傳回的登入資料無效，請重新開始。');return;}
@@ -182,9 +182,9 @@ export function createTzBookmarkController(options:Options){
     try{
       const ownerNonce=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
       const target:Job={popup,ownerNonce,clientNonce:'',stage:'hello',tokenAccepted:false};job=target;const version=++generation;
-      update('waiting','請在新開啟的 TZ 分頁點「星準 TZ 登入」書籤。');
+      update('waiting','請在新開啟的 TZ 首頁點「星準 TZ 登入」書籤。');
       pollTimer=later(()=>void poll(version),2000);watchPopup(target,version);
-    }catch{try{popup.close();}catch{}void cancel('無法準備書籤登入，請改用助手。');}
+    }catch{try{popup.close();}catch{}void cancel('無法準備書籤登入，請重新開始登入。');}
   }
   function onPageHide(){
     if(stopped||settled)return;
@@ -192,7 +192,7 @@ export function createTzBookmarkController(options:Options){
   }
   function onPageShow(event:PageTransitionEvent){if(event.persisted&&cancelledOnHide&&!disposed)onError('登入配對已中斷，請重新開始。');}
   win.addEventListener('message',receive);win.addEventListener('pagehide',onPageHide);win.addEventListener('pageshow',onPageShow);
-  if(!supported){stopped=true;pairSecret=undefined;update('error','書籤只支援正式星準入口，請開啟正式網站或改用助手。');}
+  if(!supported){stopped=true;pairSecret=undefined;update('error','書籤只支援正式星準入口，請開啟正式星準登入頁。');}
   else if(!validSession){update('error','登入配對已失效，請重新開始。');void cancel('登入配對已失效，請重新開始。');}
   else{expiryTimer=later(()=>void cancel('登入連線已逾時，請重新開始。'),session.expiresAt-now());update('ready','書籤存好後，按下方按鈕開啟 TZ。');}
   return {start,cancel,
