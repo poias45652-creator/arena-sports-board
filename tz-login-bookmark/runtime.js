@@ -47,6 +47,11 @@ export function createBookmarkRuntime({win, doc, observe, cancelObserve, timers 
       : code === 'cancelled' ? '已取消這次交接。請回星準重新開始。'
       : code === 'expired' ? '配對已過期，請回星準重新開始。'
       : code === 'account_mismatch' ? '登入帳號與這次配對不符。請回星準重新開始。'
+      : code === 'no_active_attempt' ? '原星準目前沒有等待中的登入。若原頁已顯示登入完成，無須重登；否則請回星準重新開始。'
+      : code === 'wrong_tab' ? '這不是本次登入開啟的 TZ 分頁。請改用星準這次新開的 TZ 分頁，再點書籤。'
+      : code === 'already_connected' ? '這次登入已建立連線，無法再次配對。請回原星準查看進度，或取消後重新開始。'
+      : code === 'no_owner' ? '這個 TZ 分頁沒有可用的原星準連線。請回星準按「開啟 TZ 並登入」，再在新開分頁點書籤。'
+      : code === 'handshake_timeout' ? '原星準分頁未回應完整配對資料。請回原頁查看進度；若尚未登入，請重新開始並使用新開的 TZ 分頁。'
       : '書籤交接未完成，請回星準改用助手 0.2.0。';
   }
   function schedule(ms, code) { timers.clearTimeout(timer); timer = timers.setTimeout(() => finish(code), Math.max(0, ms)); }
@@ -89,8 +94,13 @@ export function createBookmarkRuntime({win, doc, observe, cancelObserve, timers 
     const value = event.data, base = ['channel', 'version', 'source', 'type', 'clientNonce', 'ownerNonce'];
     if (!value || value.channel !== CHANNEL || value.version !== 1 || value.source !== 'owner'
       || value.clientNonce !== clientNonce || typeof value.ownerNonce !== 'string' || !noncePattern.test(value.ownerNonce)) return;
+    if (value.type === 'unavailable' && phase === 'hello' && exact(value, [...base, 'code'])
+      && ['no_active_attempt', 'wrong_tab', 'expired', 'already_connected'].includes(value.code)) {
+      finish(value.code, false); return;
+    }
     if (value.type === 'challenge' && phase === 'hello' && exact(value, base)) {
       ownerNonce = value.ownerNonce; phase = 'ready';
+      status.textContent = '已連上星準，正在準備本次登入。';
       try { post('ready', {ownerNonce}); } catch { finish('handshake_timeout', false); }
       return;
     }
@@ -109,13 +119,15 @@ export function createBookmarkRuntime({win, doc, observe, cancelObserve, timers 
   }
   cancel.addEventListener('click', event => { if (event.isTrusted && phase !== 'sent') finish('cancelled'); });
   back.addEventListener('click', event => { if (event.isTrusted) try { ownerWindow?.focus(); } catch {} });
+  let hasOwner = false;
   try {
     ownerWindow = win.opener;
     if (!ownerWindow || ownerWindow === win || ownerWindow.closed) throw Error('no_owner');
+    hasOwner = true;
     clientNonce = [...win.crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
     win.addEventListener('message', onMessage); win.addEventListener('pagehide', onPagehide);
     schedule(45000, 'handshake_timeout');
     post('hello');
-  } catch { finish('handshake_timeout', false); }
+  } catch { finish(hasOwner ? 'handshake_timeout' : 'no_owner', false); }
   return {cancel: () => finish('cancelled')};
 }

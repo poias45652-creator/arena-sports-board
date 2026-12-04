@@ -153,14 +153,24 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
   }
   function receive(event){
     const job=current;
-    if(!job||!live(job)||!['waiting','submitting'].includes(phase)||!job.attemptId||event.source!==job.popup||event.origin!==TZ_ORIGIN||!schema(event.data)||job.expiresAt<=now())return;
+    if(disposed||suspended||!correctPage()||event.origin!==TZ_ORIGIN||!schema(event.data))return;
     const data=event.data;
     if(data.type==='hello'){
-      if(job.stage!=='hello')return;
+      // A stale/wrong TZ tab may ask for a connection, but never receives public
+      // attempt context or credentials. Explicit rejection avoids a silent wait.
+      const code=!job||!live(job)||!job.attemptId?'no_active_attempt':event.source!==job.popup?'wrong_tab':job.expiresAt<=now()?'expired':!['waiting','submitting'].includes(phase)||job.stage!=='hello'?'already_connected':'';
+      if(code){
+        try{event.source?.postMessage({channel:CHANNEL,version:1,source:'owner',type:'unavailable',clientNonce:data.clientNonce,ownerNonce:nonce(),code},TZ_ORIGIN);}catch{}
+        return;
+      }
       job.clientNonce=data.clientNonce;job.stage='challenge';
+      // The human has the full pair lifetime to open TZ and click the bookmark.
+      // Only the automatic handshake has a 45-second response deadline.
+      handshakeTimer=later(()=>void cancel('書籤連線未回應，請從星準重新開啟 TZ。'),Math.min(45000,Math.max(0,job.expiresAt-now())));
       try{post(job,'challenge');}catch{void cancel('書籤無法連回此頁，請改用 Chrome 助手。');}
       return;
     }
+    if(!job||!live(job)||!['waiting','submitting'].includes(phase)||!job.attemptId||event.source!==job.popup||job.expiresAt<=now())return;
     if(data.clientNonce!==job.clientNonce||data.ownerNonce!==job.ownerNonce)return;
     if(data.type==='ready'){
       if(job.stage!=='challenge')return;
@@ -210,7 +220,6 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
       if(now()>=deadline)throw Error('建立登入連線逾時，請重新開始。');
       clear(startTimer);startTimer=undefined;job.stage='hello';phase='waiting';render();
       expiryTimer=later(()=>void cancel('登入連線已逾時，請重新開始。'),job.expiresAt-now());
-      handshakeTimer=later(()=>void cancel('45 秒內未連上書籤，請重試或改用 Chrome 助手。'),45000);
       pollTimer=later(()=>void poll(job),2000);
       // Keep the opener. No nonce, pair secret or token is placed in this URL.
       popup.location.href=TZ_LOGIN;job.navigated=true;

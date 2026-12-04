@@ -2,7 +2,7 @@
 
 這個入口只供獨立測試站使用。使用者已回報原星準頁顯示「測試登入完成」，但 TZ 未自動回跳；自動返回修復仍須本人瀏覽器複測。既有助手 0.2.0 與手機腳本保持原樣；書籤失敗就回到原星準頁使用助手。
 
-首次在測試站 `/bookmark` 將「星準 TZ 登入」拖到 Chrome 書籤列。每次操作先在星準按開啟 TZ，保留原分頁；到了 TZ 官方登入頁後按書籤，再親自完成人機驗證並登入。書籤必須在這次正常登入之前啟用，不會讀取既有登入。
+首次在測試站 `/bookmark` 將「星準 TZ 登入」拖到 Chrome 書籤列。每次操作先在星準按開啟 TZ，保留原分頁；到了 TZ 官方登入頁後按書籤，再親自完成人機驗證並登入。書籤必須在這次正常登入之前啟用，不會讀取既有登入。開啟 TZ 後有完整三分鐘配對有效期可點書籤；45 秒只用於點下書籤後的自動握手，不再從開窗時計時。有效期不會因點書籤而延長。
 
 配對秘密只留在星準原頁。書籤與原頁以固定 origin、固定 opener、雙重隨機 nonce 及一次性 attempt 握手，只接收帳號與期限等公開上下文。它僅觀察固定官方登入成功回應，將本次 token 一次傳給原星準頁；原頁使用自己的配對秘密，透過同源請求交給後端核實。書籤不額外 fetch 星準、不載入遠端腳本，也不讀密碼、登入請求 body、Cloudflare 憑證、Cookie 或本機儲存。
 
@@ -21,8 +21,12 @@ node --test tz-login-bookmark/test-*.mjs
 
 合成測試可確認協議、來源限制、清理、一次性傳送及打包一致性；不能替代實際 Chrome 書籤拖曳、執行、官方登入與星準完整登入驗收。
 
-本輪本地驗證：書籤 runtime／實際壓縮產物 17 項、測試站 54 項（含 19 項書籤前台測試，其中 3 項同跑真實雙端程式）全部通過；TypeScript、服務建置、固定靜態資產與獨立審查通過。既有書籤程式、Chrome 測試 ZIP、正式 ZIP、Safari 腳本均未變更；使用者只須重新整理星準測試頁，無須重存書籤。
+本輪本地驗證：書籤 runtime／實際壓縮產物 20 項、測試站 57 項（含 22 項書籤前台測試，其中 5 項同跑真實雙端程式）全部通過；TypeScript、服務建置、固定靜態資產與獨立審查通過。此次更新了書籤連線提示與原頁等待時限，請重新整理星準測試頁並重存書籤。既有 Chrome 測試 ZIP、正式 ZIP、Safari 腳本均未變更。
 
 先前 HAR 的首頁回應是 304，未列 CSP／COOP，不能據此證明目前允許書籤。參考：[MDN javascript: URLs](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/javascript)、[window.opener](https://developer.mozilla.org/en-US/docs/Web/API/Window/opener)、[postMessage](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage)。
 
 跨來源回跳依據：[MDN 同源政策](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy)、[Window.open 的 COOP 限制](https://developer.mozilla.org/en-US/docs/Web/API/Window/open)。
+
+## 連接等待修復
+
+使用者於登入前點書籤仍停在「正在連接原星準分頁」，並確認原星準頁已顯示「45 秒逾時或連線已中斷」。修正 owner 提前從開窗開始計算 45 秒的問題；在第 90 秒點書籤仍可完整核實並返回的合成測試通過。無有效配對、錯誤分頁、逾期或已有連線改為明確拒絕，拒絕回應沒有會員、attempt 或登入憑證，且不能啟動觀察或授予登入。新版書籤分別顯示連接與準備階段；請重新拖曳儲存以更新提示。

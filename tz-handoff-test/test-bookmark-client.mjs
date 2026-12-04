@@ -177,11 +177,44 @@ test('popup closure before a token cancels; closure and page_closed after a toke
   assert.deepEqual(f.navigations,[]);assert.match(f.el['status-line'].textContent,/測試登入已完成/);
 });
 
-test('closed popup and missing 45-second handshake fail with an actionable fallback',async t=>{
+test('popup closure still cancels, but a human may click the bookmark after the old 45-second cutoff',async t=>{
   const f=setup(t);await f.app.init();await f.app.start();f.popup.closed=true;t.mock.timers.tick(1000);await flush();
   assert.ok(f.calls.some(call=>call.method==='DELETE'));assert.match(f.el['error-message'].textContent,/改用 Chrome 助手/);
-  f.popup.closed=false;await f.app.start();t.mock.timers.tick(45000);await flush();
-  assert.match(f.el['error-message'].textContent,/45 秒/);assert.equal(f.el['bookmark-start'].disabled,false);
+  f.popup.closed=false;await f.app.start();const cancelled=f.calls.filter(call=>call.method==='DELETE').length;
+  t.mock.timers.tick(90000);await flush();
+  assert.equal(f.calls.filter(call=>call.method==='DELETE').length,cancelled);
+  f.clickActualBookmark();await flush();assert.match(f.el['status-line'].textContent,/書籤已準備/);
+  f.capture();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.el['success-panel'].hidden,false);assert.deepEqual(f.navigations,[APP+'/bookmark']);
+});
+
+test('the automatic handshake timeout starts at hello without extending the three-minute pair lifetime',async t=>{
+  const f=setup(t);await f.app.init();await f.app.start();t.mock.timers.tick(60000);await flush();
+  f.send('hello');t.mock.timers.tick(44999);await flush();assert.equal(f.calls.some(call=>call.method==='DELETE'),false);
+  t.mock.timers.tick(1);await flush();assert.match(f.el['error-message'].textContent,/書籤連線未回應/);
+  await f.app.start();t.mock.timers.tick(170000);await flush();f.send('hello');
+  t.mock.timers.tick(10000);await flush();assert.match(f.el['error-message'].textContent,/逾時/);
+  assert.equal(f.el['bookmark-start'].disabled,false);
+});
+
+test('stale and unrelated tabs receive only a bounded rejection and cannot bind an active attempt',async t=>{
+  const f=setup(t);await f.app.init();
+  f.send('hello');assert.equal(f.ownerPosts.at(-1).data.code,'no_active_attempt');
+  assert.deepEqual(Object.keys(f.ownerPosts.at(-1).data).sort(),['channel','clientNonce','code','ownerNonce','source','type','version']);
+  await f.app.start();const foreign=[];f.send('hello',{}, {source:{postMessage(data,target){foreign.push({data,target});}}});
+  assert.equal(foreign[0].data.code,'wrong_tab');assert.equal(foreign[0].target,TZ);
+  assert.equal(JSON.stringify(foreign).includes(ATTEMPT),false);assert.equal(JSON.stringify(foreign).includes(SECRET),false);
+  f.arm();assert.match(f.el['status-line'].textContent,/書籤已準備/);
+  f.send('hello');assert.equal(f.ownerPosts.at(-1).data.code,'already_connected');
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')||call.method==='DELETE'),false);
+});
+
+test('actual bookmark stops immediately when the captured owner has no active attempt',async t=>{
+  const f=setup(t);await f.app.init();f.clickActualBookmark();await flush();
+  assert.equal(f.ownerPosts.at(-1).data.type,'unavailable');assert.equal(f.ownerPosts.at(-1).data.code,'no_active_attempt');
+  assert.equal(f.popup.listeners.get('message').size,0);
+  assert.equal(f.calls.some(call=>call.method==='POST'),false);assert.deepEqual(f.navigations,[]);
+  assert.equal(f.bookmarkPosts.some(post=>post.data.type==='armed'),false);
 });
 
 test('expiry after token acceptance revokes the owner attempt and discards a late submit result',async t=>{

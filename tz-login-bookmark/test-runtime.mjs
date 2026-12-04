@@ -104,7 +104,55 @@ test('missing or invalid opener, crypto and handshake posting failures fail clos
     const env = harness(options); assert.equal(env.host.getAttribute('data-state'), 'done');
     assert.deepEqual(env.observed, []); assert.deepEqual(env.effects, []); assert.equal(env.jobs.size, 0);
     assert.equal(env.events.get('message')?.size || 0, 0); assert.equal(env.events.get('pagehide')?.size || 0, 0);
+    assert.match(env.node('status').textContent, options.opener ? /沒有可用的原星準連線/ : /原星準分頁未回應完整配對資料/);
+    assert.doesNotMatch(env.node('status').textContent, /改用助手/);
   }
+});
+
+test('early unavailable diagnostics end only the initial handshake without observation or navigation', () => {
+  const codes = {no_active_attempt: /沒有等待中的登入/, wrong_tab: /這次新開的 TZ 分頁/,
+    expired: /配對已過期/, already_connected: /已建立連線，無法再次配對/};
+  for (const [code, expected] of Object.entries(codes)) {
+    const env = harness(); env.send(env.ownerMessage('unavailable', {code}));
+    assert.equal(env.host.getAttribute('data-state'), 'done'); assert.match(env.node('status').textContent, expected);
+    assert.doesNotMatch(env.node('status').textContent, /改用助手/); assert.equal(env.node('cancel').disabled, true);
+    assert.equal(env.jobs.size, 0); assert.equal(env.events.get('message')?.size || 0, 0);
+    assert.equal(env.events.get('pagehide')?.size || 0, 0); assert.equal(env.posts.length, 1);
+    assert.deepEqual(env.observed, []); assert.deepEqual(env.cancelled, []); assert.deepEqual(env.effects, []); assert.deepEqual(env.navigations, []);
+    env.challenge(); env.send(env.ownerMessage('start', {publicContext: publicContext()}));
+    assert.deepEqual(env.observed, []); assert.equal(env.posts.length, 1);
+  }
+});
+
+test('unavailable diagnostics reject foreign peers, malformed schemas and unsupported codes', () => {
+  const changes = [{clientNonce: 'f'.repeat(32)}, {ownerNonce: 'short'}, {ownerNonce: 'F'.repeat(32)},
+    {ownerNonce: ['d'.repeat(32)]}, {ownerNonce: undefined}, {source: 'bookmark'}, {channel: 'other'}, {version: 2},
+    {code: 'signed_in'}, {code: 'no_owner'}, {code: ['expired']}, {code: undefined}, {unexpected: true}, {pairSecret: 'b'.repeat(64)}];
+  for (const change of changes) {
+    const env = harness(); env.send(env.ownerMessage('unavailable', {code: 'expired', ...change}));
+    assert.equal(env.host.getAttribute('data-state'), 'active'); assert.equal(env.jobs.size, 1);
+    assert.equal(env.node('status').textContent, '正在連接原星準分頁。'); assert.deepEqual(env.observed, []);
+    assert.equal(env.posts.length, 1); env.runtime.cancel();
+  }
+  for (const event of [{origin: 'https://evil.test'}, {source: {}}]) {
+    const env = harness(); env.send(env.ownerMessage('unavailable', {code: 'expired'}), event);
+    assert.equal(env.host.getAttribute('data-state'), 'active'); assert.equal(env.jobs.size, 1);
+    assert.deepEqual(env.observed, []); assert.equal(env.posts.length, 1); env.runtime.cancel();
+  }
+});
+
+test('unavailable cannot replace an established handshake or interrupt an armed observation', async () => {
+  const env = harness(); env.challenge();
+  assert.equal(env.node('status').textContent, '已連上星準，正在準備本次登入。');
+  env.send(env.ownerMessage('unavailable', {code: 'no_active_attempt'}));
+  assert.equal(env.host.getAttribute('data-state'), 'active'); assert.equal(env.posts.length, 2);
+  assert.equal(env.node('status').textContent, '已連上星準，正在準備本次登入。');
+  env.send(env.ownerMessage('start', {publicContext: publicContext()}));
+  env.send(env.ownerMessage('unavailable', {code: 'expired'}));
+  assert.equal(env.observed.length, 1); assert.equal(env.host.getAttribute('data-state'), 'active');
+  assert.match(env.node('status').textContent, /已就緒/); assert.deepEqual(env.cancelled, []);
+  await env.capture(); assert.equal(env.posts.filter(post => post.data.type === 'login').length, 1);
+  env.pagehide();
 });
 
 test('challenge binds both nonces, exact schema, captured source and fixed owner origin', () => {
@@ -119,6 +167,7 @@ test('challenge binds both nonces, exact schema, captured source and fixed owner
   const env = harness(); const replacement = {postMessage() { throw Error('must retain captured opener'); }}; env.win.opener = replacement;
   env.send(env.ownerMessage('challenge'), {source: replacement}); assert.equal(env.posts.length, 1);
   env.challenge(); assert.equal(env.posts.at(-1).data.type, 'ready'); assert.equal(env.posts.at(-1).data.ownerNonce, OWNER_NONCE);
+  assert.equal(env.node('status').textContent, '已連上星準，正在準備本次登入。');
   env.challenge(); assert.equal(env.posts.length, 2); env.runtime.cancel();
 });
 
@@ -188,6 +237,8 @@ test('cancel and expiry stop observation and discard a late token', async () => 
   const suspended = harness(); suspended.arm(); suspended.advance(100000, false); await suspended.capture();
   assert.ok(!suspended.posts.some(post => post.data.type === 'login')); assert.equal(suspended.posts.at(-1).data.code, 'expired');
   const handshake = harness(); handshake.advance(45000); assert.equal(handshake.host.getAttribute('data-state'), 'done'); assert.equal(handshake.posts.length, 1);
+  assert.match(handshake.node('status').textContent, /原星準分頁未回應完整配對資料/);
+  assert.doesNotMatch(handshake.node('status').textContent, /改用助手/);
 });
 
 test('owner cancellation requires null before start and the exact attempt after start', async () => {
