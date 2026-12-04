@@ -16,7 +16,7 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
   if(Object.values(el).some(value=>!value))throw Error('missing_ui');
   const validBookmark=typeof bookmarkletUrl==='string'&&bookmarkletUrl.startsWith('javascript:')&&bookmarkletUrl.length<=200000;
   const correctPage=()=>window===window.top&&window.location.origin===APP_ORIGIN&&window.location.pathname==='/bookmark';
-  let phase='loading',username='',error='',current=null,generation=0,disposed=false,suspended=false,flow,interrupted=false;
+  let phase='loading',username='',error='',returnNotice='',current=null,generation=0,disposed=false,suspended=false,flow,interrupted=false;
   let pollTimer,expiryTimer,startTimer,handshakeTimer,windowTimer;
   const handlers=[];
   if(validBookmark)el['bookmark-link'].setAttribute('href',bookmarkletUrl);
@@ -34,7 +34,7 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
     el['logout-button'].disabled=phase!=='success';
     el['logout-button'].textContent=phase==='logging-out'?'正在登出測試…':'登出測試，重新測一次';
     const waiting=current?.stage==='armed'?'書籤已準備，請在 TZ 完成人機驗證與登入。':current?.stage==='verified'?'TZ 身分已核實，正在確認測試登入…':'請在剛開啟的 TZ 分頁，點書籤列的「星準 TZ 登入」。';
-    el['status-line'].textContent={loading:'正在讀取測試設定…',idle:'先把書籤存好，再按下方按鈕開啟 TZ。',starting:'正在建立本次登入連線…',waiting,submitting:'已收到本次登入結果，正在由測試站核實 TZ 身分…',completing:'正在確認測試登入…',cancelling:'正在取消本次登入…',success:error?'登出結果尚未確認，請再試一次。':'測試登入已確認；正式網站的會員與權限沒有變更。','logging-out':'正在確認測試帳號已登出…',error:'測試尚未完成，可重新整理或改用 Chrome 助手。'}[phase];
+    el['status-line'].textContent={loading:'正在讀取測試設定…',idle:'先把書籤存好，再按下方按鈕開啟 TZ。',starting:'正在建立本次登入連線…',waiting,submitting:'已收到本次登入結果，正在由測試站核實 TZ 身分…',completing:'正在確認測試登入…',cancelling:'正在取消本次登入…',success:error?'登出結果尚未確認，請再試一次。':returnNotice||'測試登入已確認；正式網站的會員與權限沒有變更。','logging-out':'正在確認測試帳號已登出…',error:'測試尚未完成，可重新整理或改用 Chrome 助手。'}[phase];
   }
   function stop(){
     for(const timer of [pollTimer,expiryTimer,startTimer,handshakeTimer,windowTimer])clear(timer);
@@ -89,6 +89,17 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
     if(data?.signedIn!==true||data.testOnly!==true||data.productionAccess!==false||!validName(data.username)||!equal(data.username,username)||typeof data.memberId!=='string'||!/^tz:[0-9]{1,16}$/.test(data.memberId))throw Error('session_unconfirmed');
     el['success-username'].textContent=data.username;el['success-member-id'].textContent=data.memberId;
   }
+  function returnVerifiedPopup(job){
+    // TZ may already have navigated and destroyed the bookmark runtime. The
+    // owner retains its own WindowProxy; cross-origin Location.replace is allowed.
+    try{
+      if(!job.popup.closed){job.popup.location.replace(APP_ORIGIN+'/bookmark');return;}
+    }catch{
+      // A surviving bookmark can still navigate itself if the browser blocks us.
+      try{post(job,'result',{attemptId:job.attemptId,status:'signed_in'});}catch{}
+    }
+    returnNotice='測試登入已完成；若 TZ 沒有自動返回，請切回並留在此星準分頁。';render();
+  }
   async function poll(job){
     if(!live(job)||!['waiting','submitting'].includes(phase))return;
     if(job.expiresAt<=now()){await cancel('登入連線已逾時，請重新開始。');return;}
@@ -107,8 +118,9 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
       if(!live(job))return;
       if(!verified.response.ok)throw Error('session_unconfirmed');
       acceptSession(verified.data);stop();job.pairSecret=undefined;current=null;phase='success';error='';render();
-      // Only a confirmed owner session can send this terminal result.
-      try{post(job,'result',{attemptId:job.attemptId,status:'signed_in'});}catch{}
+      // Return only after complete + GET session. Navigation failure cannot
+      // revoke a verified session or trigger another window/attempt.
+      returnVerifiedPopup(job);
     }catch(cause){
       if(!live(job))return;
       phase='waiting';
@@ -180,7 +192,7 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
     const version=++generation,deadline=now()+40000;
     stop();flow=new AbortController();
     const job={popup,version,navigated:false,attemptId:'',pairSecret:undefined,expiresAt:0,clientNonce:'',ownerNonce:'',stage:'creating',tokenAccepted:false};
-    current=job;phase='starting';error='';render();watchPopup(job);
+    current=job;phase='starting';error='';returnNotice='';render();watchPopup(job);
     startTimer=later(()=>{if(live(job)&&phase==='starting')void cancel('建立登入連線逾時，請重新開始。');},40000);
     try{
       job.ownerNonce=nonce();
@@ -218,7 +230,7 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
       const checked=await json('/api/test-session',{},flow.signal);
       if(disposed||suspended||version!==generation)return;
       if(!checked.response.ok||checked.data?.signedIn!==false||checked.data.testOnly!==true||checked.data.productionAccess!==false)throw Error('logout');
-      stop();el['success-username'].textContent='';el['success-member-id'].textContent='';phase='idle';render();
+      stop();el['success-username'].textContent='';el['success-member-id'].textContent='';returnNotice='';phase='idle';render();
     }catch{
       if(disposed||suspended||version!==generation)return;
       stop();phase='success';error='未能確認已登出，請再按一次「登出測試」。';render();
@@ -226,7 +238,7 @@ export function createBookmarkLoginApp({document,window,bookmarkletUrl,fetcher=w
   }
   async function init(){
     if(disposed||suspended)return;
-    const version=++generation;stop();flow=new AbortController();phase='loading';error='';render();
+    const version=++generation;stop();flow=new AbortController();phase='loading';error='';returnNotice='';render();
     try{
       if(!correctPage()||!validBookmark)throw Error('configuration');
       const [config,session]=await Promise.all([json('/api/test-config',{},flow.signal),json('/api/test-session',{},flow.signal)]);

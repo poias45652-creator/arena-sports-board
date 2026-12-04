@@ -31,7 +31,7 @@ function setup(t,{onRequest,initialSession=unsigned(),username='fixture-tz',popu
   const owner=new Element(errors),popup=new Element(errors);
   Object.assign(owner,{location:{origin:APP,pathname:'/bookmark'},crypto:webcrypto,setTimeout,clearTimeout});owner.top=owner;
   popup.top=popup;popup.closed=false;popup.close=()=>{popup.closed=true;};popup.opener=owner;popup.crypto=webcrypto;
-  popup.location={origin:TZ,href:'about:blank',assign:value=>navigations.push(value)};
+  popup.location={origin:TZ,href:'about:blank',assign:value=>navigations.push(value),replace:value=>{navigations.push(value);popup.emit('pagehide');}};
   const tzBody=new Element(errors);
   const tzDoc={body:tzBody,documentElement:tzBody,createElement:()=>new Element(errors),getElementById(id){return tzBody.children.find(child=>child.id===id)||null;}};
   owner.open=(...args)=>{order.push('open');openCalls.push(args);return popupBlocked?null:popup;};
@@ -115,6 +115,7 @@ test('matching login is consumed once and submit ready alone never grants a sess
   t.mock.timers.tick(2000);await flush();
   assert.equal(f.el['success-panel'].hidden,true);assert.equal(f.calls.some(call=>call.path.endsWith('/complete')),false);
   assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
+  assert.deepEqual(f.navigations,[]);
   assert.equal(JSON.stringify(f.ownerPosts).includes(SECRET),false);assert.equal(JSON.stringify(f.ownerPosts).includes(TOKEN),false);
 });
 
@@ -127,7 +128,7 @@ test('wrong attempt, nonce, source and an oversized token cannot be submitted',a
   assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);assert.ok(f.calls.some(call=>call.method==='DELETE'));
 });
 
-test('only GET session confirmation sends signed_in even when poll completes before submit returns',async t=>{
+test('only GET session confirmation returns the popup once even when poll completes before submit returns',async t=>{
   let releaseSubmit,releaseSession,completing=false;
   const f=setup(t,{onRequest(path,options,{setSession}){
     if(path.endsWith('/submit'))return new Promise(resolve=>{releaseSubmit=resolve;});
@@ -138,11 +139,13 @@ test('only GET session confirmation sends signed_in even when poll completes bef
   f.setReady(true);t.mock.timers.tick(2000);await flush();
   assert.equal(f.calls.filter(call=>call.path.endsWith('/complete')).length,1);
   assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);assert.equal(f.el['success-panel'].hidden,true);
+  assert.deepEqual(f.navigations,[]);
   releaseSession(Response.json(signed()));await flush();
   assert.equal(f.el['success-panel'].hidden,false);assert.equal(f.el['success-member-id'].textContent,'tz:42');
-  assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,1);
+  assert.deepEqual(f.navigations,[APP+'/bookmark']);
+  assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
   releaseSubmit(Response.json({status:'ready'}));await flush();t.mock.timers.tick(200000);await flush();
-  assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,1);
+  assert.deepEqual(f.navigations,[APP+'/bookmark']);
   assert.equal(f.calls.filter(call=>call.path.endsWith('/complete')).length,1);
   assert.equal(f.calls.some(call=>call.method==='DELETE'),false);
 });
@@ -160,6 +163,7 @@ test('cancel during submit invalidates late ready, login and poll responses',asy
   assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
   assert.equal(f.calls.some(call=>call.path.endsWith('/complete')),false);
   assert.equal(f.el['success-panel'].hidden,true);assert.equal(f.el['bookmark-start'].disabled,false);
+  assert.deepEqual(f.navigations,[]);
 });
 
 test('popup closure before a token cancels; closure and page_closed after a token do not retract verification',async t=>{
@@ -170,6 +174,7 @@ test('popup closure before a token cancels; closure and page_closed after a toke
   assert.equal(f.calls.some(call=>call.method==='DELETE'),false);
   releaseSubmit(Response.json({status:'ready'}));await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
   assert.equal(f.el['success-panel'].hidden,false);
+  assert.deepEqual(f.navigations,[]);assert.match(f.el['status-line'].textContent,/測試登入已完成/);
 });
 
 test('closed popup and missing 45-second handshake fail with an actionable fallback',async t=>{
@@ -236,13 +241,46 @@ test('actual bookmark runtime and owner client agree on handshake, public contex
   assert.ok(f.bookmarkPosts.every(post=>post.target===APP));
 });
 
-test('actual bookmark pagehide after posting a token leaves owner verification active',async t=>{
+test('owner returns the still-open TZ tab after normal navigation destroys the actual bookmark runtime',async t=>{
   const f=setup(t);await f.app.init();await f.app.start();f.clickActualBookmark();await flush();f.capture();await flush();
-  f.popup.emit('pagehide');f.popup.closed=true;await flush();
+  f.popup.emit('pagehide');await flush();
+  assert.equal(f.popup.listeners.get('message').size,0);assert.equal(f.popup.closed,false);
   assert.equal(f.bookmarkPosts.some(post=>post.data.type==='error'&&post.data.code==='page_closed'),false);
   f.setReady(true);t.mock.timers.tick(2000);await flush();
   assert.equal(f.el['success-panel'].hidden,false);assert.equal(f.calls.some(call=>call.method==='DELETE'),false);
-  assert.deepEqual(f.navigations,[]);
+  assert.deepEqual(f.navigations,[APP+'/bookmark']);
+  assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
+});
+
+test('navigation denial with a surviving bookmark falls back to its own navigation once',async t=>{
+  const f=setup(t);await f.app.init();await f.app.start();f.clickActualBookmark();await flush();f.capture();await flush();
+  let denied=0;f.popup.location.replace=()=>{denied++;throw new DOMException('blocked','SecurityError');};
+  f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(denied,1);assert.deepEqual(f.navigations,[APP+'/bookmark']);
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,1);
+  assert.equal(f.el['success-panel'].hidden,false);assert.equal(f.el['error-message'].hidden,true);
+  assert.equal(f.calls.some(call=>call.method==='DELETE'),false);
+});
+
+test('navigation and message denial preserve confirmed login and allow normal logout',async t=>{
+  const f=setup(t);await f.app.init();await f.app.start();f.arm();f.send('login',{attemptId:ATTEMPT,token:TOKEN});await flush();
+  let denied=0;f.popup.location.replace=()=>{denied++;throw new DOMException('blocked','SecurityError');};
+  f.popup.postMessage=()=>{throw Error('disconnected');};
+  f.setReady(true);t.mock.timers.tick(2000);await flush();t.mock.timers.tick(200000);await flush();
+  assert.equal(denied,1);assert.deepEqual(f.navigations,[]);assert.equal(f.openCalls.length,1);
+  assert.equal(f.el['success-panel'].hidden,false);assert.equal(f.el['success-member-id'].textContent,'tz:42');
+  assert.equal(f.el['error-message'].hidden,true);assert.match(f.el['status-line'].textContent,/請切回並留在此星準分頁/);
+  assert.equal(f.calls.some(call=>call.method==='DELETE'),false);
+  await f.app.logout();assert.equal(f.el['success-panel'].hidden,true);assert.equal(f.el['bookmark-start'].disabled,false);
+});
+
+test('an unconfirmed session cannot navigate or report signed_in after complete',async t=>{
+  const f=setup(t,{onRequest(path){if(path.endsWith('/complete'))return Response.json({signedIn:true});}});
+  await f.app.init();await f.app.start();f.arm();f.send('login',{attemptId:ATTEMPT,token:TOKEN});await flush();
+  f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.el['success-panel'].hidden,true);assert.deepEqual(f.navigations,[]);
+  assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
+  assert.match(f.el['error-message'].textContent,/登入核實未完成/);
 });
 
 test('bookmark page remains a separate self-hosted test entry with a visible helper fallback',()=>{
