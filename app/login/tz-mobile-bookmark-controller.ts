@@ -29,6 +29,7 @@ export function createTzMobileBookmarkController(options:Options){
   let phase:BookmarkPhase='ready',job:Job|null=null,pairSecret:string|undefined=session.pairSecret;
   let stopped=false,disposed=false,settled=false,cancelledOnHide=false,generation=0;
   let pollTimer:number|undefined,expiryTimer:number|undefined,handshakeTimer:number|undefined,windowTimer:number|undefined;
+  let cancelReturnWait:(()=>void)|undefined;
   const controller=new AbortController(),headers={'X-TZ-Login-Attempt':session.attemptId};
   const live=(version=generation)=>!disposed&&!stopped&&!settled&&version===generation;
   function update(next:BookmarkPhase,message:string){phase=next;if(!disposed)onState({phase,message});}
@@ -90,17 +91,46 @@ export function createTzMobileBookmarkController(options:Options){
       &&data.username.trim().toLowerCase()===session.username.trim().toLowerCase()
       &&typeof data.memberId==='string'&&/^tz:\d{1,16}$/.test(data.memberId);
   }
-  async function poll(version:number){
-    if(!live(version)||!['waiting','submitting'].includes(phase))return;
+  function notifyReturn(target:Job):Promise<boolean>{
+    // This acknowledgement confirms message receipt only. Authentication was
+    // already confirmed by complete + session, before this listener exists.
+    return new Promise(resolve=>{
+      let finished=false,timer:number|undefined;
+      const finish=(received:boolean)=>{
+        if(finished)return;finished=true;clear(timer);win.removeEventListener('message',receiveReturn);
+        if(cancelReturnWait===cancelWait)cancelReturnWait=undefined;resolve(received);
+      };
+      const cancelWait=()=>finish(false);
+      const receiveReturn=(event:MessageEvent)=>{
+        if(disposed||event.source!==target.popup||event.origin!==TZ_ORIGIN)return;
+        const value=event.data;
+        if(!value||typeof value!=='object'||Array.isArray(value)
+          ||Object.keys(value).sort().join(',')!=='attemptId,channel,clientNonce,ownerNonce,source,type,version'
+          ||value.channel!==CHANNEL||value.version!==1||value.source!=='bookmark'||value.type!=='returning'
+          ||value.clientNonce!==target.clientNonce||value.ownerNonce!==target.ownerNonce||value.attemptId!==session.attemptId)return;
+        finish(true);
+      };
+      cancelReturnWait=cancelWait;win.addEventListener('message',receiveReturn);
+      timer=later(()=>finish(false),1000);
+      try{post(target,'result',{attemptId:session.attemptId,status:'signed_in'});}catch{finish(false);}
+    });
+  }
+  function replaceUnreturnedPopup(target:Job){
+    try{if(target.popup.closed)return;}catch{return;}
+    // A legacy bookmark can return itself without sending the new ACK. Do not
+    // reload its platform page merely because that acknowledgement is absent.
+    try{if(target.popup.location.origin===PRODUCTION_TZ_BOOKMARK_ORIGIN&&target.popup.location.pathname==='/platforms')return;}catch{}
+    try{target.popup.location.replace(PRODUCTION_TZ_BOOKMARK_ORIGIN+'/platforms');}catch{}
+  }
+  async function completeOnce(version:number){
+    if(!live(version)||phase==='completing'||!['waiting','submitting'].includes(phase))return;
     if(session.expiresAt<=now()){await cancel('登入連線已逾時，請重新開始。');return;}
+    // Claim completion before awaiting anything. Poll and submit can both
+    // discover ready, but the owner cookie must be consumed exactly once.
+    clear(pollTimer);pollTimer=undefined;clear(expiryTimer);clear(handshakeTimer);clear(windowTimer);
+    update('completing','正在確認星準登入…');
+    if(!live(version))return;
     try{
-      const {response,data}=await json(ENDPOINT,{headers},controller.signal);
-      if(!live(version))return;
-      if(session.expiresAt<=now()){await cancel('登入連線已逾時，請重新開始。');return;}
-      if(!response.ok||data?.status==='failed')throw Error(errorText(data?.error,'TZ 尚未完成這次登入，請重新開始。'));
-      if(data?.status==='pending'){pollTimer=later(()=>void poll(version),2000);return;}
-      if(data?.status!=='ready')throw Error('無法確認 TZ 登入狀態，請重新開始。');
-      clear(expiryTimer);clear(handshakeTimer);clear(windowTimer);update('completing','正在確認星準登入…');
       const completed=await json(ENDPOINT+'/complete',{method:'POST',headers},controller.signal,25000);
       if(!live(version))return;
       if(!completed.response.ok||completed.data?.signedIn!==true||completed.data.source!=='tz')throw Error(errorText(completed.data?.error,'星準登入未完成，請重新嘗試。'));
@@ -109,18 +139,37 @@ export function createTzMobileBookmarkController(options:Options){
       if(!live(version))return;
       if(!verified.response.ok||!verifiedIdentity(verified.data))throw Error('無法確認星準會員身分，請重新登入。');
       const target=job;job=null;settled=true;stop();update('done','登入已確認，正在返回星準…');
+      if(disposed)return;
       if(target){
-        // The TZ document may already have navigated after its normal login.
-        // Prefer one owner-directed navigation; only a blocked navigation asks
-        // the still-live bookmark to return itself to the fixed destination.
-        try{if(!target.popup.closed)target.popup.location.replace(PRODUCTION_TZ_BOOKMARK_ORIGIN+'/platforms');}
-        catch{try{post(target,'result',{attemptId:session.attemptId,status:'signed_in'});}catch{}}
+        // Always tell the foreground bookmark to navigate itself. A cross-origin
+        // owner replace can silently do nothing in a mobile browser.
+        const received=await notifyReturn(target);
+        if(disposed)return;
+        if(!received)replaceUnreturnedPopup(target);
       }
+      if(disposed)return;
       // Preserve complete's platforms/isAdmin/accessMode fields and existing routing.
       try{await onComplete(completed.data as LoginResult);}catch{if(!disposed)onError('登入已確認，請開啟星準平台頁繼續。');}
     }catch(cause){
       if(!live(version))return;
       phase='waiting';
+      const text=cause instanceof Error&&!['AbortError','TimeoutError','TypeError','SyntaxError'].includes(cause.name)&&cause.message!=='invalid_response'?cause.message:'登入核實未完成，請重新開始登入。';
+      await cancel(text);
+    }
+  }
+  async function poll(version:number){
+    if(!live(version)||!['waiting','submitting'].includes(phase))return;
+    if(session.expiresAt<=now()){await cancel('登入連線已逾時，請重新開始。');return;}
+    try{
+      const {response,data}=await json(ENDPOINT,{headers},controller.signal);
+      if(!live(version)||phase==='completing')return;
+      if(session.expiresAt<=now()){await cancel('登入連線已逾時，請重新開始。');return;}
+      if(!response.ok||data?.status==='failed')throw Error(errorText(data?.error,'TZ 尚未完成這次登入，請重新開始。'));
+      if(data?.status==='pending'){pollTimer=later(()=>void poll(version),2000);return;}
+      if(data?.status!=='ready')throw Error('無法確認 TZ 登入狀態，請重新開始。');
+      await completeOnce(version);
+    }catch(cause){
+      if(!live(version)||phase==='completing')return;
       const text=cause instanceof Error&&!['AbortError','TimeoutError','TypeError','SyntaxError'].includes(cause.name)&&cause.message!=='invalid_response'?cause.message:'登入核實未完成，請重新開始登入。';
       await cancel(text);
     }
@@ -135,6 +184,8 @@ export function createTzMobileBookmarkController(options:Options){
       if(!result.response.ok||result.data?.status!=='ready')throw Error('submission_failed');
       target.stage='verified';update('waiting','TZ 身分已核實，正在確認星準登入…');
       try{post(target,'result',{attemptId:session.attemptId,status:'ready'});}catch{}
+      // Do not wait for a background tab's next polling timer to run.
+      await completeOnce(version);
     }catch{
       if(!live(version)||phase==='completing')return;
       try{post(target,'result',{attemptId:session.attemptId,status:'failed'});}catch{}
@@ -174,10 +225,22 @@ export function createTzMobileBookmarkController(options:Options){
       if(target.stage!=='awaiting-armed')return;
       target.stage='armed';clear(handshakeTimer);handshakeTimer=undefined;update('waiting','書籤已就緒，請在 TZ 完成人機驗證與登入。');return;
     }
-    if(data.type!=='login'||target.stage!=='armed'||target.tokenAccepted)return;
+    if(data.type!=='login')return;
+    if(target.tokenAccepted){
+      // A foreground bookmark may retry while this background owner is busy.
+      // Acknowledge only this already-bound attempt; never submit it twice or
+      // confuse transport receipt with server verification.
+      const valid=validToken(data.token);data.token=undefined;
+      if(valid)try{post(target,'result',{attemptId:session.attemptId,status:'received'});}catch{}
+      return;
+    }
+    if(target.stage!=='armed')return;
     if(!validToken(data.token)){void cancel('書籤傳回的登入資料無效，請重新開始。');return;}
-    target.tokenAccepted=true;target.stage='submitting';clear(windowTimer);clear(handshakeTimer);update('submitting','正在由星準核實本次 TZ 登入…');
-    let token:string|undefined=data.token;data.token=undefined;void submitToken(target,token,version);token=undefined;
+    target.tokenAccepted=true;target.stage='submitting';clear(windowTimer);clear(handshakeTimer);
+    let token:string|undefined=data.token;data.token=undefined;
+    try{post(target,'result',{attemptId:session.attemptId,status:'received'});}catch{}
+    update('submitting','正在由星準核實本次 TZ 登入…');
+    void submitToken(target,token,version);token=undefined;
   }
   function start(){
     if(!supported||!validSession||!live()||phase!=='ready')return;
@@ -205,6 +268,7 @@ export function createTzMobileBookmarkController(options:Options){
     dispose(revokeAttempt=true){
       if(disposed)return;
       const shouldRevoke=!stopped&&!settled,target=job;disposed=true;stopped=true;++generation;job=null;stop();stopBookmark(target);
+      cancelReturnWait?.();
       win.removeEventListener('focus',onFocus);win.removeEventListener('message',receive);win.removeEventListener('pagehide',onPageHide);win.removeEventListener('pageshow',onPageShow);
       if(shouldRevoke&&revokeAttempt)void revoke(true).catch(()=>{});
       return shouldRevoke;

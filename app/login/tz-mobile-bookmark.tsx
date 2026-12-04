@@ -8,11 +8,13 @@ import type {TzHandoffSession} from './tz-handoff';
 import {createTzMobileBookmarkController,PRODUCTION_TZ_BOOKMARK_ORIGIN,type BookmarkState} from './tz-mobile-bookmark-controller';
 import {PRODUCTION_MOBILE_BOOKMARKLET_URL} from './tz-mobile-bookmark-data';
 import {copyMobileBookmark,mobileBookmarkCopyUrl} from './tz-mobile-bookmark-copy';
+import MobileBookmarkGuide from './tz-mobile-bookmark-guide';
 
 const COPY_URL=mobileBookmarkCopyUrl(PRODUCTION_MOBILE_BOOKMARKLET_URL);
 
 export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolean;disabled?:boolean}){
   const [copying,setCopying]=useState(false),[message,setMessage]=useState(''),[manualOpen,setManualOpen]=useState(false);
+  const [guideOpen,setGuideOpen]=useState(false);
   const copyLock=useRef(false),mounted=useRef(false),code=useRef<HTMLTextAreaElement>(null);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   function selectCode(){
@@ -27,7 +29,7 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
     copyLock.current=false;
     if(!mounted.current)return;
     setCopying(false);
-    if(result==='copied')setMessage('已複製正式版書籤。請編輯 Safari 書籤，把「網址」全部換成剛複製的內容並儲存。');
+    if(result==='copied'){setManualOpen(false);setMessage('已複製正式版書籤。請編輯 Safari 書籤，把「網址」全部換成剛複製的內容並儲存。');}
     else{
       setManualOpen(true);selectCode();
       setMessage('請長按下方程式碼，選「全選」→「複製」，再貼到書籤的「網址」欄。');
@@ -40,21 +42,22 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
       className="min-h-11 w-full bg-[#d7ad59] px-3 text-base font-semibold text-slate-950 hover:bg-[#edc77d]">
       {copying?'正在複製…':'複製書籤程式碼'}
     </Button>
+    <Button type="button" variant="outline" onClick={()=>setGuideOpen(true)} className="min-h-11 w-full border-[#b89350]/60 bg-transparent text-base font-semibold text-[#f4d58f] hover:bg-white/10">圖片解說</Button>
     <p role="status" aria-live="polite" className="text-xs leading-5 text-[#f4d58f]">{message}</p>
     <ol className="list-outside list-decimal space-y-2 pl-5 text-xs leading-5">
       <li>點「複製書籤程式碼」。</li>
       <li>在 Safari 選單選「加入書籤」，名稱填「星準登入（手機版）」。</li>
       <li>開啟書籤清單 → 編輯該書籤，將「網址」全部刪掉，貼上程式碼並儲存。</li>
     </ol>
-    <details open={manualOpen} onToggle={event=>setManualOpen(event.currentTarget.open)} className="space-y-2">
-      <summary className="cursor-pointer py-1 text-xs text-[#f4d58f] underline underline-offset-4">顯示書籤程式碼，手動複製</summary>
+    {manualOpen&&<div className="space-y-2">
       <label className="block space-y-2 text-xs leading-5">完整書籤網址（開頭為 javascript:）
         <textarea ref={code} value={COPY_URL} readOnly spellCheck={false} autoCapitalize="off" autoCorrect="off"
           aria-label="完整手機書籤程式碼" rows={4}
           className="block w-full resize-y rounded-md border border-[#b89350]/50 bg-[#050e17] p-3 font-mono text-xs text-slate-100 focus:outline-2 focus:outline-[#f4d58f]"/>
       </label>
-    </details>
+    </div>}
     {!supported&&<p role="status" className="text-xs leading-5 text-amber-200">請先開啟<a href={PRODUCTION_TZ_BOOKMARK_ORIGIN+'/login?mobile=1'} className="underline underline-offset-2">正式星準手機登入頁</a>，再複製書籤。</p>}
+    <MobileBookmarkGuide open={guideOpen} onOpenChange={setGuideOpen}/>
   </section>;
 }
 

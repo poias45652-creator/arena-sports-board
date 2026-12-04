@@ -3,7 +3,8 @@ const OWNER_ORIGIN = 'https://arena-sports-board.onrender.com';
 const CHANNEL = 'xingzhun-tz-bookmark';
 
 // A page-world controller. Its only credential transfer is the normal login
-// response sent once to the fixed, captured owner window via postMessage.
+// response sent to the fixed, captured owner window via postMessage until that
+// exact paired window acknowledges receipt. Nothing is persisted in storage.
 export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, timers = {setTimeout: win.setTimeout.bind(win), clearTimeout: win.clearTimeout.bind(win)}, now = () => Date.now()}) {
   if (win !== win.top || win.location.origin !== TZ_ORIGIN) return null;
   const hostId = 'xz-tz-bookmark-v1';
@@ -30,19 +31,30 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
   toggle.addEventListener('click', event => { if (event.isTrusted) setExpanded(panel.hidden); });
   collapse.addEventListener('click', event => { if (event.isTrusted) setExpanded(false); });
 
-  let ownerWindow, clientNonce, ownerNonce, pinnedOwnerNonce, context, phase = 'hello', timer, captured;
+  let ownerWindow, clientNonce, ownerNonce, pinnedOwnerNonce, context, phase = 'hello', timer, receiptTimer, captured, loginConfirmed = false;
   const noncePattern = /^[a-f0-9]{32}$/;
   function exact(value, keys) { return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(','); }
   function usablePeer(peer) { try { return !!peer && peer !== win && !peer.closed && typeof peer.postMessage === 'function'; } catch { return false; } }
   function post(type, extra = {}) {
     ownerWindow.postMessage({channel: CHANNEL, version: 1, source: 'bookmark', type, clientNonce, ...extra}, OWNER_ORIGIN);
   }
-  function stopObservers() {
-    timers.clearTimeout(timer); timer = undefined;
-    win.removeEventListener('message', onMessage); win.removeEventListener('pagehide', onPagehide);
-    if (context) try { cancelObserve(context.attemptId); } catch {}
+  function clearPendingLogin() {
+    timers.clearTimeout(receiptTimer); receiptTimer = undefined;
     if (captured) captured.token = undefined;
     captured = undefined;
+  }
+  function sendCapturedLogin() {
+    if (phase !== 'sent' || !captured?.token || !context) return;
+    if (now() >= context.expiresAt) return finish('expired');
+    try { post('login', {ownerNonce, attemptId: context.attemptId, token: captured.token}); }
+    catch { finish('observer_unavailable'); return; }
+    if (phase === 'sent' && captured?.token) receiptTimer = timers.setTimeout(sendCapturedLogin, Math.min(2000, context.expiresAt - now()));
+  }
+  function stopObservers() {
+    timers.clearTimeout(timer); timer = undefined;
+    clearPendingLogin();
+    win.removeEventListener('message', onMessage); win.removeEventListener('pagehide', onPagehide);
+    if (context) try { cancelObserve(context.attemptId); } catch {}
   }
   function finish(code, notify = true, success = false) {
     if (phase === 'done') return;
@@ -97,9 +109,8 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
       }
       if (typeof captured.token !== 'string' || captured.token.length > 3000 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(captured.token)) return finish('invalid_response');
       phase = 'sent'; cancel.disabled = true; toggle.textContent = '星準｜核實中';
-      status.textContent = '已送回原星準分頁核實，請稍候。';
-      post('login', {ownerNonce, attemptId: context.attemptId, token: captured.token});
-      captured.token = undefined; captured = undefined;
+      status.textContent = '正在送交原星準分頁，等待收到確認。';
+      sendCapturedLogin();
     } catch { finish('observer_unavailable'); }
   }
   function onMessage(event) {
@@ -138,10 +149,20 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
     if (value.type === 'start' && phase === 'ready' && exact(value, [...base, 'publicContext'])) { void arm(value.publicContext); return; }
     if (value.type === 'cancel' && exact(value, [...base, 'attemptId']) && value.attemptId === (context?.attemptId || null)) { finish('cancelled', false); return; }
     if (value.type === 'result' && phase === 'sent' && exact(value, [...base, 'attemptId', 'status'])
-      && value.attemptId === context?.attemptId && ['ready', 'signed_in', 'failed'].includes(value.status)) {
+      && value.attemptId === context?.attemptId && ['received', 'ready', 'signed_in', 'failed'].includes(value.status)) {
+      clearPendingLogin();
+      if (value.status === 'received') { status.textContent = '星準已收到登入結果，正在核實。'; return; }
       if (value.status === 'ready') { status.textContent = '星準已核實，正在完成原分頁登入。'; return; }
-      const success = value.status === 'signed_in'; finish('invalid_response', false, success);
+      const success = value.status === 'signed_in';
       if (success) {
+        // Receipt only: the owner has already completed and independently
+        // verified the session. Send no URL or credential in this acknowledgement.
+        loginConfirmed = true;
+        try { post('returning', {ownerNonce, attemptId: context.attemptId}); } catch {}
+      }
+      finish('invalid_response', false, success);
+      if (success) {
+        back.textContent = '返回星準'; toggle.textContent = '星準｜已登入';
         status.textContent = '星準已完成登入，正在返回。';
         try { win.location.assign(OWNER_ORIGIN + '/platforms'); } catch { try { ownerWindow.focus(); } catch {} }
       }
@@ -150,6 +171,7 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
   cancel.addEventListener('click', event => { if (event.isTrusted && phase !== 'sent') finish('cancelled'); });
   back.addEventListener('click', event => {
     if (!event.isTrusted) return;
+    if (loginConfirmed) { try { win.location.assign(OWNER_ORIGIN + '/platforms'); } catch {} return; }
     if (usablePeer(ownerWindow)) { try { ownerWindow.focus(); return; } catch {} }
     try { win.location.assign(OWNER_ORIGIN + '/login?mobile=1'); } catch {}
   });

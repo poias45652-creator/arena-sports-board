@@ -34,17 +34,38 @@ async function compile(contents) {
 }
 const ownerSource = await compile(`
 import {createTzMobileBookmarkController} from './app/login/tz-mobile-bookmark-controller';
-const state={phase:'',completeCalls:0,errorCalls:0,inClick:false,synchronousPopup:false,fetchCount:0,completion:null};
+const params=new URLSearchParams(location.search);
+const state={phase:'',completeCalls:0,errorCalls:0,inClick:false,synchronousPopup:false,fetchCount:0,completion:null,ignoredReplaces:0,pollSkipped:0};
 window.__productionRegression=state;
 const nativeOpen=window.open.bind(window),nativeFetch=window.fetch.bind(window);
-window.open=(...args)=>{state.synchronousPopup=state.inClick&&navigator.userActivation.isActive&&state.fetchCount===0;return nativeOpen(...args);};
+window.open=(...args)=>{state.synchronousPopup=state.inClick&&navigator.userActivation.isActive&&state.fetchCount===0;const popup=nativeOpen(...args);window.__fixtureNativePopup=popup;return popup;};
 window.fetch=(...args)=>{state.fetchCount++;return nativeFetch(...args);};
+window.__fixtureOpenOther=()=>nativeOpen('${TZ}/?unrelated=1','_blank');
+window.__fixtureOpenPeer=()=>nativeOpen('${APP}/fixture-peer','_blank');
 const session={attemptId:${JSON.stringify(ATTEMPT)},pairSecret:${JSON.stringify(SECRET)},username:${JSON.stringify(USERNAME)},expiresAt:Date.now()+180000};
-const controller=createTzMobileBookmarkController({session,window,
+// Only the ignored-replace case uses this one-to-one Window adapter. It
+// preserves real native postMessage delivery and remaps exactly the captured
+// popup's source, without changing browser policy or another window's identity.
+let controllerWindow=window;
+if(params.get('ignoreReplace')==='1'){
+ let nativePopup,proxyPopup;const listeners=new Map();
+ controllerWindow={location:window.location,crypto:window.crypto,fetch:window.fetch.bind(window),setTimeout:window.setTimeout.bind(window),clearTimeout:window.clearTimeout.bind(window),
+  open(...args){nativePopup=window.open(...args);if(!nativePopup)return null;
+   proxyPopup={get closed(){return nativePopup.closed;},location:{replace(){state.ignoredReplaces++;}},postMessage:nativePopup.postMessage.bind(nativePopup),close:nativePopup.close.bind(nativePopup)};return proxyPopup;},
+  addEventListener(type,listener,options){const wrapped=type==='message'?event=>listener({data:event.data,origin:event.origin,source:event.source===nativePopup?proxyPopup:event.source}):listener;listeners.set(listener,wrapped);window.addEventListener(type,wrapped,options);},
+  removeEventListener(type,listener,options){window.removeEventListener(type,listeners.get(listener)||listener,options);listeners.delete(listener);}
+ };controllerWindow.top=controllerWindow;
+}
+const later=(callback,delay)=>{if(params.get('pausePoll')==='1'&&delay===2000){state.pollSkipped++;return -777;}return window.setTimeout(callback,delay);};
+const controller=createTzMobileBookmarkController({session,window:controllerWindow,later,
  onState:value=>{state.phase=value.phase;document.getElementById('status').textContent=value.message;},
  onComplete:async result=>{state.completeCalls++;state.completion={source:result.source,platforms:result.platforms,isAdmin:result.isAdmin,accessMode:result.accessMode};
    document.getElementById('success-panel').hidden=false;
-   if(new URL(location.href).searchParams.get('failCallback')==='1')throw Error('Synthetic completion navigation failure');},
+   if(params.get('navigateOwner')==='1'){
+    sessionStorage.setItem('__fixtureCompletion',JSON.stringify({...state,receiptCount:window.__productionBookmarkTypes.filter(type=>type==='returning').length}));
+    location.assign('${APP}/platforms?owner=1');
+   }
+   if(params.get('failCallback')==='1')throw Error('Synthetic completion navigation failure');},
  onCancel:()=>{state.cancelled=true;},onError:message=>{state.errorCalls++;document.getElementById('error').textContent=message;}
 });
 document.getElementById('start').addEventListener('click',()=>{state.inClick=true;try{controller.start();}finally{state.inClick=false;}});
@@ -65,18 +86,54 @@ function safeError(error) {
 const browser = await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {}),
   headless: true, args: ['--no-sandbox', '--disable-background-networking', '--disable-component-update', '--disable-domain-reliability']});
 
-async function fixture({holdSubmit = false, holdSession = false, failReturn = false} = {}) {
+async function fixture({holdSubmit = false, holdSession = false, failReturn = false, blockSignedIn = false, dropReturning = false, dropFirstLogin = false, dropFirstReceived = false, blockReceived = false} = {}) {
   const context = await browser.newContext({serviceWorkers: 'block'}); context.setDefaultTimeout(10000);
   const state = {errors: [], blocked: [], routeErrors: [], order: [], ready: false, signedIn: false,
-    loginCount: 0, submitCount: 0, completeCount: 0, cancelCount: 0, returns: 0, returnFailures: 0,
+    loginCount: 0, submitCount: 0, completeCount: 0, cancelCount: 0, returns: 0, returnFailures: 0, pollCount:0,
     submitSeen: deferred(), submitGate: deferred(), sessionSeen: deferred(), sessionGate: deferred(), owner: null, popup: null};
   context.on('page', page => page.on('pageerror', error => state.errors.push(safeError(error))));
-  await context.addInitScript(() => {
+  await context.addInitScript(({blockSignedIn,dropReturning,dropFirstLogin,dropFirstReceived,blockReceived,appOrigin,tzOrigin}) => {
+    // Transport fault injection records counts only, never login token bodies.
+    window.__fixtureLoginDeliveries=0;window.__fixtureLoginDropped=0;
+    if(location.origin===appOrigin)window.addEventListener('message',event=>{
+      if(event.origin===tzOrigin&&event.data?.channel==='xingzhun-tz-bookmark'&&event.data.type==='login'){
+        window.__fixtureLoginDeliveries++;
+        if(dropFirstLogin&&window.__fixtureLoginDeliveries===1){window.__fixtureLoginDropped++;event.stopImmediatePropagation();}
+      }
+    });
+    window.__fixtureReceivedDeliveries=0;window.__fixtureReceivedDropped=0;window.__fixtureReceivedPassed=0;
+    window.__fixtureAllowReceived=false;
+    if(location.origin===tzOrigin)window.addEventListener('message',event=>{
+      const value=event.data,envelope=window.__fixtureEnvelope;
+      const valid=event.source===window.opener&&event.origin===appOrigin&&envelope&&value?.channel==='xingzhun-tz-bookmark'
+        &&value.version===1&&value.source==='owner'&&value.type==='result'&&value.status==='received'
+        &&value.clientNonce===envelope.clientNonce&&value.ownerNonce===envelope.ownerNonce&&value.attemptId===envelope.attemptId
+        &&Object.keys(value).sort().join(',')==='attemptId,channel,clientNonce,ownerNonce,source,status,type,version';
+      if(!valid)return;
+      window.__fixtureReceivedDeliveries++;
+      if((blockReceived&&!window.__fixtureAllowReceived)||(dropFirstReceived&&window.__fixtureReceivedDeliveries===1)){
+        window.__fixtureReceivedDropped++;event.stopImmediatePropagation();
+      }else window.__fixtureReceivedPassed++;
+    });
+    if(location.origin===tzOrigin&&blockSignedIn)window.addEventListener('message',event=>{
+      if(event.origin===appOrigin&&event.data?.channel==='xingzhun-tz-bookmark'&&event.data.type==='result'&&event.data.status==='signed_in'){
+        window.__fixtureSignedInBlocked=true;event.stopImmediatePropagation();
+      }
+    });
+    // Simulate the older bookmark protocol: self-navigation still works, but
+    // no returning acknowledgement reaches the controller.
+    if(location.origin===appOrigin&&dropReturning)window.addEventListener('message',event=>{
+      if(event.origin===tzOrigin&&event.data?.channel==='xingzhun-tz-bookmark'&&event.data.type==='returning')event.stopImmediatePropagation();
+    });
     window.__productionBookmarkTypes=[];
+    window.addEventListener('message',event=>{const value=event.data;
+      if(location.origin===tzOrigin&&event.origin===appOrigin&&value?.channel==='xingzhun-tz-bookmark'&&value.type==='start')
+        window.__fixtureEnvelope={channel:value.channel,version:value.version,source:'bookmark',type:'returning',clientNonce:value.clientNonce,ownerNonce:value.ownerNonce,attemptId:value.publicContext.attemptId};
+    });
     window.addEventListener('message',event=>{const value=event.data;if(value?.channel==='xingzhun-tz-bookmark'&&
-      ['probe','hello','challenge','ready','start','armed','login','result','error','cancel'].includes(value.type)&&window.__productionBookmarkTypes.length<32)
+      ['probe','hello','challenge','ready','start','armed','login','result','returning','error','cancel'].includes(value.type)&&window.__productionBookmarkTypes.length<32)
       window.__productionBookmarkTypes.push(value.type);});
-  });
+  },{blockSignedIn,dropReturning,dropFirstLogin,dropFirstReceived,blockReceived,appOrigin:APP,tzOrigin:TZ});
   await context.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), method = request.method();
     const json = value => route.fulfill({status: 200, headers: url.origin === APP ? fixtureHeaders : {}, contentType: 'application/json', body: JSON.stringify(value)});
@@ -90,6 +147,7 @@ async function fixture({holdSubmit = false, holdSession = false, failReturn = fa
         }
       }
       if (url.origin === APP) {
+        if (method === 'GET' && url.pathname === '/fixture-peer')return await route.fulfill({headers:fixtureHeaders,contentType:'text/html',body:'<!doctype html><title>Offline unrelated owner peer</title>'});
         if (method === 'GET' && url.pathname === '/login') return await route.fulfill({headers: fixtureHeaders, contentType: 'text/html', body: ownerHTML});
         if (method === 'GET' && url.pathname === '/platforms') {
           if (request.frame().page() === state.popup) {
@@ -103,7 +161,7 @@ async function fixture({holdSubmit = false, holdSession = false, failReturn = fa
         if (method === 'GET' && Object.hasOwn(js,url.pathname)) return await route.fulfill({headers: fixtureHeaders, contentType: 'text/javascript', body: js[url.pathname]});
         if (url.pathname === '/api/tz-handoff') {
           assert.equal(request.headers()['x-tz-login-attempt'], ATTEMPT, 'Attempt header mismatch');
-          if (method === 'GET') return await json({status: state.ready ? 'ready' : 'pending'});
+          if (method === 'GET') {state.pollCount++;return await json({status: state.ready ? 'ready' : 'pending'});}
           if (method === 'DELETE') { state.cancelCount++; state.order.push('attempt:cancel'); return await json({cancelled: true}); }
         }
         if (method === 'POST' && url.pathname === '/api/tz-handoff/submit') {
@@ -134,9 +192,10 @@ function healthy(f) {
   assert.deepEqual(f.state.routeErrors,[],'Fixture request assertion failed');
   assert.deepEqual(f.state.blocked,[],'Non-fixture network attempt');
 }
-async function startFlow(f,{failCallback=false,clearOpener=false}={}) {
+async function startFlow(f,{failCallback=false,clearOpener=false,ignoreReplace=false,pausePoll=false,navigateOwner=false}={}) {
   const owner=await f.context.newPage();f.state.owner=owner;
-  await owner.goto(OWNER_PAGE+(failCallback?'?failCallback=1':''));
+  const query=new URLSearchParams();for(const [name,enabled] of Object.entries({failCallback,ignoreReplace,pausePoll,navigateOwner}))if(enabled)query.set(name,'1');
+  await owner.goto(OWNER_PAGE+(query.size?'?'+query.toString():''));
   await owner.waitForFunction(()=>window.__productionRegression?.phase==='ready');
   const created=owner.waitForEvent('popup');await owner.locator('#start').click();
   const popup=await created;f.state.popup=popup;await popup.waitForURL(TZ_LOGIN);
@@ -155,11 +214,12 @@ async function syntheticLogin(popup,transport) {
       xhr.onload=()=>xhr.status===200?resolve():reject(Error('Synthetic XHR failed'));xhr.onerror=()=>reject(Error('Synthetic XHR failed'));xhr.send('{}');});
   },transport);
 }
-async function assertCompleted(f,owner,popup) {
-  await owner.locator('#success-panel').waitFor({state:'visible'});await popup.waitForURL(RETURN_PAGE);
+async function assertCompleted(f,owner,popup,{navigatedOwner=false}={}) {
+  if(navigatedOwner)await owner.waitForURL(RETURN_PAGE+'?owner=1');else await owner.locator('#success-panel').waitFor({state:'visible'});await popup.waitForURL(RETURN_PAGE);
   await popup.waitForFunction(()=>document.getElementById('session-status')?.textContent==='verified');
   assert.equal(f.state.submitCount,1);assert.equal(f.state.completeCount,1);assert.equal(f.state.returns,1);assert.equal(f.state.cancelCount,0);
-  assert.deepEqual(await owner.evaluate(()=>window.__productionRegression.completion),{source:completed.source,platforms:completed.platforms,isAdmin:completed.isAdmin,accessMode:completed.accessMode});
+  const summary=await owner.evaluate(navigated=>navigated?JSON.parse(sessionStorage.getItem('__fixtureCompletion')):window.__productionRegression,navigatedOwner);
+  assert.equal(summary.completeCalls,1);assert.deepEqual(summary.completion,{source:completed.source,platforms:completed.platforms,isAdmin:completed.isAdmin,accessMode:completed.accessMode});
   const complete=f.state.order.indexOf('attempt:complete'),verified=f.state.order.indexOf('session:verified'),returned=f.state.order.indexOf('popup:return');
   assert.ok(complete>=0&&complete<verified&&verified<returned,'Returned before verified production session');
 }
@@ -237,6 +297,104 @@ const cases=[
       assert.equal(f.state.submitCount,0);assert.equal(f.state.completeCount,0);assert.equal(f.state.loginCount,0);healthy(f);
     }finally{await f.close();}
   }],
+  ['a silently ignored owner replace cannot prevent bookmark self-return',async()=>{
+    const f=await fixture();
+    try{const {owner,popup}=await startFlow(f,{ignoreReplace:true});await syntheticLogin(popup,'fetch');
+      await assertCompleted(f,owner,popup);assert.equal(await owner.evaluate(()=>window.__productionRegression.ignoredReplaces),0);
+      assert.ok((await owner.evaluate(()=>window.__productionBookmarkTypes)).includes('returning'));healthy(f);
+    }finally{await f.close();}
+  }],
+  ['receipt arrives before an immediate completion callback unloads the owner',async()=>{
+    const f=await fixture();
+    try{const {owner,popup}=await startFlow(f,{navigateOwner:true,clearOpener:true});await syntheticLogin(popup,'fetch');
+      await assertCompleted(f,owner,popup,{navigatedOwner:true});
+      const snapshot=await owner.evaluate(()=>JSON.parse(sessionStorage.getItem('__fixtureCompletion')));
+      assert.equal(snapshot.receiptCount,1);assert.equal(snapshot.completeCalls,1);healthy(f);
+    }finally{await f.close();}
+  }],
+  ['submit ready completes without advancing the owner polling timer',async()=>{
+    const f=await fixture();
+    try{const {owner,popup}=await startFlow(f,{pausePoll:true});await syntheticLogin(popup,'fetch');
+      await assertCompleted(f,owner,popup);assert.equal(f.state.pollCount,0);
+      assert.ok(await owner.evaluate(()=>window.__productionRegression.pollSkipped>0));healthy(f);
+    }finally{await f.close();}
+  }],
+  ['wrong receipt source, nonce, attempt and extra fields cannot finish the callback early',async()=>{
+    const f=await fixture({blockSignedIn:true});
+    try{const {owner,popup}=await startFlow(f);const envelope=await popup.evaluate(()=>window.__fixtureEnvelope);
+      const unrelated=owner.waitForEvent('popup');await owner.evaluate(()=>{window.__fixtureOpenOther();});const other=await unrelated;await other.waitForURL(TZ+'/?unrelated=1');
+      // A receipt before complete + GET session must do nothing.
+      await popup.evaluate(({envelope,origin})=>window.opener.postMessage(envelope,origin),{envelope,origin:APP});
+      assert.equal(await owner.evaluate(()=>window.__productionRegression.completeCalls),0);assert.equal(f.state.returns,0);
+      await syntheticLogin(popup,'fetch');await popup.waitForFunction(()=>window.__fixtureSignedInBlocked===true);
+      await popup.evaluate(({envelope,origin})=>{
+        for(const fields of [{ownerNonce:'f'.repeat(32)},{clientNonce:'e'.repeat(32)},{attemptId:'d'.repeat(64)},{url:'https://invalid.test'}])window.opener.postMessage({...envelope,...fields},origin);
+      },{envelope,origin:APP});
+      await other.evaluate(({envelope,origin})=>window.opener.postMessage(envelope,origin),{envelope,origin:APP});
+      await owner.evaluate(envelope=>window.postMessage(envelope,location.origin),envelope);
+      assert.equal(await owner.evaluate(()=>window.__productionRegression.completeCalls),0);assert.equal(f.state.returns,0);
+      await assertCompleted(f,owner,popup);assert.equal(f.state.completeCount,1);healthy(f);
+    }finally{await f.close();}
+  }],
+  ['legacy no-receipt return remains compatible and is not navigated twice',async()=>{
+    const f=await fixture({dropReturning:true});
+    try{const {owner,popup}=await startFlow(f);await syntheticLogin(popup,'fetch');
+      await assertCompleted(f,owner,popup);assert.equal(f.state.returns,1);
+      assert.equal((await owner.evaluate(()=>window.__productionBookmarkTypes)).includes('returning'),false);healthy(f);
+    }finally{await f.close();}
+  }],
+
+  ['the first lost bookmark login is retried without repeating the official login or HTTP submission',async()=>{
+    const f=await fixture({dropFirstLogin:true});
+    try{const {owner,popup}=await startFlow(f);await syntheticLogin(popup,'fetch');
+      await assertCompleted(f,owner,popup);
+      assert.equal(await owner.evaluate(()=>window.__fixtureLoginDropped),1);
+      assert.equal(await owner.evaluate(()=>window.__fixtureLoginDeliveries),2);
+      assert.equal(f.state.loginCount,1);assert.equal(f.state.submitCount,1);assert.equal(f.state.completeCount,1);healthy(f);
+    }finally{await f.close();}
+  }],
+  ['a lost received acknowledgement retries delivery while one HTTP verification remains in flight',async()=>{
+    const f=await fixture({dropFirstReceived:true,holdSubmit:true});
+    try{const {owner,popup}=await startFlow(f);await syntheticLogin(popup,'fetch');
+      await bounded(f.state.submitSeen.promise,'The first normal login was not submitted');
+      await owner.waitForFunction(()=>window.__fixtureLoginDeliveries>=2);
+      await popup.waitForFunction(()=>window.__fixtureReceivedPassed>=1);
+      assert.equal(f.state.submitCount,1);assert.equal(f.state.completeCount,0);assert.equal(f.state.signedIn,false);
+      assert.equal(await owner.evaluate(()=>window.__productionRegression.completeCalls),0);
+      assert.equal(await popup.evaluate(()=>window.__fixtureReceivedDropped),1);
+      f.state.submitGate.resolve();await assertCompleted(f,owner,popup);
+      assert.equal(f.state.loginCount,1);assert.equal(f.state.submitCount,1);healthy(f);
+    }finally{await f.close();}
+  }],
+  ['malformed and foreign received acknowledgements neither stop retry nor verify a login',async()=>{
+    const f=await fixture({blockReceived:true,holdSubmit:true});
+    try{const {owner,popup}=await startFlow(f);const envelope=await popup.evaluate(()=>window.__fixtureEnvelope);
+      const peerCreated=owner.waitForEvent('popup');await owner.evaluate(()=>{window.__fixtureOpenPeer();});const peer=await peerCreated;await peer.waitForURL(APP+'/fixture-peer');
+      await syntheticLogin(popup,'fetch');await bounded(f.state.submitSeen.promise,'The first normal login was not submitted');
+      await popup.waitForFunction(()=>window.__fixtureReceivedDropped===1);
+      const receipt={...envelope,source:'owner',type:'result',status:'received'};
+      await owner.evaluate(({receipt,origin})=>{
+        for(const fields of [{ownerNonce:'f'.repeat(32)},{clientNonce:'e'.repeat(32)},{attemptId:'d'.repeat(64)},{unexpected:true}])
+          window.__fixtureNativePopup.postMessage({...receipt,...fields},origin);
+      },{receipt,origin:TZ});
+      // Same owner origin but a genuinely different native source window.
+      await peer.evaluate(({receipt,origin})=>window.opener.__fixtureNativePopup.postMessage(receipt,origin),{receipt,origin:TZ});
+      // Correct envelope from the wrong origin is rejected as well.
+      await popup.evaluate(receipt=>window.postMessage(receipt,location.origin),receipt);
+      await owner.waitForFunction(()=>window.__fixtureLoginDeliveries>=2);
+      assert.equal(f.state.submitCount,1);assert.equal(f.state.completeCount,0);assert.equal(f.state.signedIn,false);
+      assert.equal(await owner.evaluate(()=>window.__productionRegression.completeCalls),0);
+      assert.equal(await owner.evaluate(()=>window.__productionRegression.phase),'submitting');
+      await popup.evaluate(()=>{window.__fixtureAllowReceived=true;});
+      await popup.waitForFunction(()=>window.__fixtureReceivedPassed>=1);
+      const receivedCount=await owner.evaluate(()=>window.__fixtureLoginDeliveries);
+      await new Promise(resolve=>setTimeout(resolve,2200));
+      assert.equal(await owner.evaluate(()=>window.__fixtureLoginDeliveries),receivedCount,'Delivery continued after a valid receipt');
+      assert.equal(f.state.completeCount,0,'Receipt must not authenticate the user');
+      f.state.submitGate.resolve();await assertCompleted(f,owner,popup);assert.equal(f.state.submitCount,1);healthy(f);
+    }finally{await f.close();}
+  }],
+
 ];
 try{
   for(const [name,run] of cases){try{await run();console.log('PASS '+name);}catch(error){throw Error(name+': '+safeError(error),{cause:undefined});}}
