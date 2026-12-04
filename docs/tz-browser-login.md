@@ -66,3 +66,9 @@ Render 事件 `evt-dc9b62ks728c7394rlhg` 確認 instance `srv-dc9a9aeq1p3s73d07g
 HAR 匯出的會員資料請求未保留可辨識的認證標頭。進一步唯讀檢查同一 HAR 保存的官方前端 bundle，確認其共用請求攔截器使用 `Authorization: Bearer <登入 token>`，而會員資料函式透過 `/api` baseURL 呼叫 `/v1/user`。這補上先前未找到的官方會員資料接口證據；不代表 Render 已能存取、也不代表本人瀏覽器能安全完成跨站登入交接。
 
 使用者已同意先測「本人 Safari／Chrome 完成 TZ 驗證，再接回星準」。本輪只增加受服務密鑰保護的會員資料診斷，固定向上述官方接口進行正常 Bearer 認證及匿名對照，不開人機驗證視窗、不重送 CAPTCHA token、不使用 Cookie／代理／指紋改寫。輸出僅為狀態碼與比對布林值，不發星準 session、不改會員 ID／授權；正式登入旗標仍停用。
+
+程式版本 `d417316a0eac0ac9d08e94478ea57342640f11bd` 經部署 `dep-dc9cu1m8bjmc738psq9g` 於台灣時間 **22:33:38** 上線。**22:33:49–22:34:01** 執行一次本人已成功登入憑證的核驗：Render 向官方會員接口取得 **HTTP 200／code 200，帳號相符**；隨後不帶 Authorization 的對照請求取得 **HTTP 401／code 401，無會員身分資料**。診斷判定 `authenticated=true`。profile.user_id 仍為字串，與原登入 user_id 不同；未採用該 ID 建立或修改會員。
+
+這次實測證實該登入憑證可在 Render 透過官方會員接口核實帳號，沒有要求 Render 重跑人機驗證。但這只是一次、單一帳號的後端核驗，尚未完成本人瀏覽器到星準的憑證交接、既有會員 ID 對應與整體登入驗收，也不能保證長期穩定。正式流程維持停用，PR 維持 Draft。
+
+本輪整合 Python **50 項測試通過**（原有 31 項、profile 模組 9 項、profile 路由 10 項），`git diff --check` 通過，獨立 review 無 must-fix。未重新執行本輪未改動的前端 Node／Next 測試。診斷沒有保存帳密、登入憑證、個資或上游回應原文。
