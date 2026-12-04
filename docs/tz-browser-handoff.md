@@ -2,6 +2,8 @@
 
 此方案由本人在 TZ 官方頁面完成驗證與登入，再由星準向 TZ 核實登入身分，接回既有會員。已完成後端與 Chrome／Safari 助手實作，但**兩端實機到星準的完整登入尚未驗收；正式不啟用，PR 維持 Draft**。
 
+電腦版已另部署 [獨立測試入口](https://xingzhun-tz-handoff-test.onrender.com/)，使用測試站專用 Chrome ZIP；正式版 ZIP 與 Safari 腳本不能拿來連此入口。真實後端配對、官方核實、同帳號／同登入 ID 的測試 session 與登出已通過，仍待本人 Chrome 的助手實機驗收。部署與結果見 [測試站說明](../tz-handoff-test/README.md)。
+
 舊 Render 瀏覽器視窗仍未通過人機驗證，最近回傳 `300031`；其歷史結果保留在 [TZ 官方前台登入流程](./tz-browser-login.md)。本方案沒有修復或跳過該挑戰，而是讓本人使用自己的正常瀏覽器完成官方登入。
 
 ## 共用流程

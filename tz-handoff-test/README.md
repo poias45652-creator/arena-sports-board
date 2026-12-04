@@ -2,6 +2,18 @@
 
 這是單一帳號的獨立驗收入口，直接使用 `lib/tz-handoff.ts`、官方會員核驗及既有 session 建立邏輯。正式網站與資料庫不參與本測試；成功頁只代表測試站已確認登入。
 
+測試入口：https://xingzhun-tz-handoff-test.onrender.com/
+
+## 已部署與實測
+
+2026-12-04 台灣時間 23:41:38，Render 部署 `dep-dc9dtjbrjlhs73c2agrg` 上線，服務 `srv-dc9dtirrjlhs73c2ae80`，程式版本 `f4a7d1dc6ee20a02f281c347ee226bccf2c7e4c3`。獨立 Singapore Free 服務，手動部署；正式網站與舊診斷服務未變更。
+
+23:43:14–23:44:04，使用本人先前已正常登入的有效憑證進行一次真實後端交接：配對 200、官方核實 ready 200、owner 完成 200、測試 session 成立且帳號／原登入 ID 相符。無 owner 完成與重播均被拒絕；登出 200，後續確認已登出。回傳 `testOnly=true`、`productionAccess=false`。
+
+公開 HTTPS 健康檢查、登入頁、下載 ZIP 與來源雜湊比對、匿名未登入、TZ 精確來源預檢、其他來源／帳號拒絕及正式管理路徑不公開，八項檢查皆通過。瀏覽器已確認頁面顯示指定帳號、下載步驟及安裝前停用的配對按鈕。
+
+本地 staging 測試 23 項、助手測試 32 項、TypeScript 與服務 bundle 入口檢查皆通過；上述程式版本的 Arena Render 與 International repair CI 均成功。真實憑證測試沒有使用密碼、CAPTCHA 回應或 TZ Cookie；它仍不等於 Chrome 擴充實機驗收。
+
 ## 部署
 
 ```sh
