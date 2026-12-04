@@ -12,7 +12,7 @@ export async function tzLogin(request:Request,db:any,secret:string|undefined,fet
  if(request.method!=='POST')return response({error:'不支援此操作'},405);
  if(!secret)return response({error:'登入服務尚未設定'},503);
  if(!request.headers.get('content-type')?.startsWith('application/json'))return response({error:'輸入格式有誤'},415);
- const reader=request.body?.getReader();if(!reader)return response({error:'請輸入帳密'},400);let text='',size=0;const decoder=new TextDecoder();for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096){await reader.cancel();return response({error:'輸入過長'},413);}text+=decoder.decode(value,{stream:true});}text+=decoder.decode();
+ const reader=request.body?.getReader();if(!reader)return response({error:'請輸入帳密'},400);let text='',size=0;const decoder=new TextDecoder();for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8192){await reader.cancel();return response({error:'輸入過長'},413);}text+=decoder.decode(value,{stream:true});}text+=decoder.decode();
  let input:any;try{input=JSON.parse(text);}catch{return response({error:'輸入格式有誤'},400);}text='';
  if(input.source!==undefined)return response({error:'登入來源由系統判定'},400);
  if(typeof input.username!=='string'||typeof input.password!=='string'||!input.username.trim()||!input.password||input.username.length>128||input.password.length>256)return response({error:'請輸入有效帳號密碼'},400);
@@ -30,9 +30,9 @@ export async function tzLogin(request:Request,db:any,secret:string|undefined,fet
  if(!allowed)return response({error:'請等 30 秒後再試'},429);
  const candidate=(source==='ofa'?'ofa-login-candidate:':'login-candidate:')+crypto.randomUUID();
  try{
- const body=JSON.stringify({username,password:input.password});input.password='';
+ const body=JSON.stringify({username,password:input.password,...(source==='tz'?{sourceCaptchaToken:input.sourceCaptchaToken}:{})});input.password='';input.sourceCaptchaToken='';
  const verified=await handleTzBinding(new Request(request.url,{method:'POST',headers:{'Origin':requestOrigin(request),'Content-Type':'application/json'},body}),candidate,()=>db,secret,fetcher);
- if(!verified.ok){const d=await verified.json();return response({error:d.message||'登入失敗'},verified.status);}
+ if(!verified.ok){const d=await verified.json();return response({error:d.message||'登入失敗',code:d.error},verified.status);}
  const binding=await db.prepare('SELECT * FROM tz_bindings WHERE member_id=?').bind(candidate).first();if(!binding)throw new Error();
  // The local viewing account must never inherit an upstream membership.
  if(binding.username.trim().toLowerCase()==='aa3344')return response({error:'請使用 YJ 測試帳號密碼登入'},403);

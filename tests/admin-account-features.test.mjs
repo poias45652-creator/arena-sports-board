@@ -21,7 +21,7 @@ const route=await import(asModule(code));
 const request=(method,body={},origin='https://site.test',extra={})=>new Request('https://site.test/api/admin/accounts',{method,headers:{origin,'Content-Type':'application/json',...extra},body:JSON.stringify(body)});
 const key=Buffer.alloc(32,7).toString('base64');
 const source=(name='direct-member',id=123)=>async()=>Response.json({code:200,data:{user_id:id,username:name,token:'a.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.b'}});
-const login=(db,name='direct-member',fetcher=source(name))=>tzLogin(new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','Content-Type':'application/json'},body:JSON.stringify({username:name,password:'synthetic-password'})}),db,key,fetcher);
+const login=(db,name='direct-member',fetcher=source(name))=>tzLogin(new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','Content-Type':'application/json'},body:JSON.stringify({username:name,password:'synthetic-password',sourceCaptchaToken:'synthetic-tz-captcha'})}),db,key,fetcher);
 const expectStatus=async(response,status)=>{assert.equal(response.status,status,await response.clone().text());return response.json();};
 
 test('administrator notes and direct grants on the production PostgreSQL adapter',async t=>{

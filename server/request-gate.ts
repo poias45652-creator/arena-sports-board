@@ -20,7 +20,7 @@ export async function gateRequest(request: Request, db: any): Promise<Response |
   if(/^\/api\/(?:metrix\/(?:system-state|panel-access|session\/(?:start|heartbeat|permissions|logout))|mt\/(?:public-roads|connection-event)|xingzhun\/audit\/(?:batch|export|snapshot|history))$/.test(path))return null;
   // Evaluate viewer restrictions before all public/machine-route exceptions.
   // Unknown routes and every mutation are denied by default.
-  if((request.headers.get('cookie')||'').split(';').some(s=>s.trim().startsWith(VIEWER_COOKIE+'='))&&path!=='/api/session'&&path!=='/login'){
+  if((request.headers.get('cookie')||'').split(';').some(s=>s.trim().startsWith(VIEWER_COOKIE+'='))&&path!=='/api/session'&&path!=='/login'&&!(path==='/api/tz-login-config'&&request.method==='GET')){
     try{
       const session=await readSession(db,request.headers.get('cookie'));
       if(!session)return path.startsWith('/api/')?Response.json({error:'測試帳號登入已失效，請重新登入'},{status:401,headers:{'Cache-Control':'private, no-store'}}):new Response(null,{status:307,headers:{Location:loginUrl.href,'Cache-Control':'private, no-store'}});
@@ -36,7 +36,7 @@ export async function gateRequest(request: Request, db: any): Promise<Response |
       return Response.json({error:'此帳號僅供觀看，無法使用此功能',code:'view_only'},{status:403,headers:{'Cache-Control':'private, no-store'}});
     }catch{return Response.json({error:'登入服務暫時無法使用，請稍後重試'},{status:503,headers:{'Cache-Control':'no-store'}});}
   }
-  if (path === '/api/health' || path === '/api/session' || path === '/api/free-trial' || (path === '/api/daily-win-rate' && request.method === 'GET') ||
+  if (path === '/api/health' || path === '/api/session' || (path === '/api/tz-login-config' && request.method === 'GET') || path === '/api/free-trial' || (path === '/api/daily-win-rate' && request.method === 'GET') ||
       (path === '/api/international-sync' && request.method === 'POST')) return null;
   const protectedPage = hongKongBoard || path === '/' || path === '/regional-basketball/board' || path === '/ai-assistant' || path === '/admin' || path.startsWith('/admin/') ||
     path === '/teams' || path.startsWith('/teams/') || path.startsWith('/players/');

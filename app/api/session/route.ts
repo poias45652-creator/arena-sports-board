@@ -17,7 +17,7 @@ async function handle(request:Request){
   const config=await readTurnstileSettings(db,key);
   if(request.method==='POST'&&request.headers.get('content-type')?.startsWith('application/json')){
    const reader=request.clone().body?.getReader();let raw='',size=0;const decoder=new TextDecoder();
-   if(reader)for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096){void reader.cancel();return Response.json({error:'輸入過長'},{status:413});}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();
+   if(reader)for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8192){void reader.cancel();return Response.json({error:'輸入過長'},{status:413});}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();
    let input:any;try{input=JSON.parse(raw);}catch{/* Existing login handler returns the validation error. */}raw='';
    if(typeof input?.username==='string'&&input.username.trim().toLowerCase()===VIEWER_USERNAME){const response=await viewerLogin(request,db,input,config);if(response.ok)response.headers.append('Set-Cookie',portalCookie('',0));return response;}
   }

@@ -57,11 +57,23 @@ const routingMocks={
 let loginSource=ts.transpileModule(readFileSync('lib/tz-login.ts','utf8'),{compilerOptions:{module:99,target:9}}).outputText;
 for(const[k,v]of Object.entries(routingMocks))loginSource=loginSource.replace(k,JSON.stringify(v));
 const {tzLogin}=await import(url(loginSource));
+const {loginSource:frontendLoginSource}=await import(url(ts.transpileModule(readFileSync('lib/login-source.ts','utf8'),{compilerOptions:{module:99,target:9}}).outputText));
 const routingDb={
  prepare(sql){return {bind(){return this;},async first(){assert.match(sql,/^INSERT INTO tz_binding_attempts/);return {member_id:'test-throttle'};},async run(){assert.match(sql,/^DELETE FROM tz_(bindings|binding_attempts)/);}};},
  async batch(statements){for(const statement of statements)await statement.run();}
 };
 const loginRequest=(username,extra={})=>new Request('https://site.test/api/session',{method:'POST',headers:{origin:'https://site.test','Content-Type':'application/json'},body:JSON.stringify({username,password:'synthetic-test-password',...extra})});
+test('login form selects the same verification provider as the server',async()=>{
+ globalThis.ofaRoutingCalls=[];
+ try{
+  for(const username of ['dvp0322','dvp038','dvp03068','tzt05','vrv01','dvp060','dvp552',' DVP060 ','dvp03002','vrvtest01','dvp060-suffix','ordinary-member']){
+   await tzLogin(loginRequest(username),routingDb,'synthetic-key');
+   const serverSource=globalThis.ofaRoutingCalls.at(-1).memberId.startsWith('ofa-login-candidate:')?'ofa':'tz';
+   assert.equal(frontendLoginSource(username),serverSource,username);
+  }
+  assert.equal(frontendLoginSource(' AA3344 '),'viewer');
+ }finally{delete globalThis.ofaRoutingCalls;}
+});
 test('new and existing OFA administrators reach OFA verification, never TZ or a password bypass',async()=>{
  globalThis.ofaRoutingCalls=[];
  try{

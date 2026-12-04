@@ -23,7 +23,7 @@ function setup(){
  const run=(request,member='member-a',fetcher=async()=>Response.json({code:200,data:{user_id:12,username:'fixture-user',token:validToken}}))=>handleTzBinding(request,member,()=>db,secret,fetcher);
  return {sqlite,db,run};
 }
-const credentials={username:'fixture-user',password:'synthetic-test-password'};
+const credentials={username:'fixture-user',password:'synthetic-test-password',sourceCaptchaToken:'synthetic-tz-captcha'};
 test('anonymous and cross-origin requests cannot access storage or login',async()=>{
  let touched=false;const database=()=>{touched=true;throw Error('must not run');};
  assert.equal((await handleTzBinding(req(),null,database,secret)).status,401);
@@ -32,13 +32,36 @@ test('anonymous and cross-origin requests cannot access storage or login',async(
 });
 test('successful login sends observed fields, persists encrypted owner-bound token, never sends token to browser',async()=>{
  const {sqlite,run}=setup();let sent;
- const r=await run(req('POST',credentials),'member-a',async(url,options)=>{assert.equal(url,'https://www.tz6868.com/api/v1/login');assert.equal(options.redirect,'manual');sent=JSON.parse(options.body);return Response.json({code:200,data:{user_id:12,username:credentials.username,token:validToken}});});
+ const r=await run(req('POST',credentials),'member-a',async(url,options)=>{assert.equal(url,'https://www.tz6868.com/api/v2/login');assert.equal(options.redirect,'manual');assert.equal(options.headers['X-Captcha-Token'],credentials.sourceCaptchaToken);sent=JSON.parse(options.body);return Response.json({code:200,data:{user_id:12,username:credentials.username,token:validToken}});});
  assert.equal(r.status,200);const result=await r.json();assert.equal(result.status,'bound');
  assert.deepEqual(Object.keys(sent).sort(),['device_id','password','username']);assert.match(sent.device_id,/^[a-f0-9]{32}$/);
  const row=sqlite.prepare('SELECT * FROM tz_bindings').get();assert.notEqual(row.encrypted_token,validToken);
  const key=await credentialKey(secret);assert.equal(await decryptToken(row.encrypted_token,'member-a',key),validToken);
  await assert.rejects(()=>decryptToken(row.encrypted_token,'member-b',key));
- for(const value of [JSON.stringify(row),JSON.stringify(result)])assert.ok(!value.includes(credentials.password)&&!value.includes(validToken));
+ for(const value of [JSON.stringify(row),JSON.stringify(result)])assert.ok(!value.includes(credentials.password)&&!value.includes(validToken)&&!value.includes(credentials.sourceCaptchaToken));
+});
+test('missing or malformed TZ verification never reaches upstream or writes a binding',async()=>{
+ for(const sourceCaptchaToken of [undefined,null,'','\r\nX-Injected: secret','a'.repeat(2049),{},'含空白 token']){
+  const {run,sqlite}=setup();let calls=0;
+  const r=await run(req('POST',{...credentials,sourceCaptchaToken}),'member-a',async()=>{calls++;throw Error('must not login');});
+  assert.equal(r.status,400);assert.equal((await r.json()).error,'source_verification_required');
+  assert.equal(calls,0);assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM tz_bindings').get().n,0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM tz_binding_attempts').get().n,0);
+ }
+});
+test('TZ verification rejection never retries the unverified legacy endpoint',async()=>{
+ const {run,sqlite}=setup();const urls=[];
+ const r=await run(req('POST',credentials),'member-a',async url=>{urls.push(url);return new Response('',{status:403});});
+ assert.equal(r.status,502);assert.deepEqual(urls,['https://www.tz6868.com/api/v2/login']);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM tz_bindings').get().n,0);
+});
+test('OFA keeps its own endpoint and never receives a TZ verification token',async()=>{
+ const {run}=setup();let count=0;
+ const r=await run(req('POST',{...credentials,sourceCaptchaToken:undefined}),'ofa-login-candidate:fixture',async(url,options)=>{
+  count++;assert.equal(url,'https://www.ofa1188.net/api/v1/login');assert.equal(options.headers['X-Captcha-Token'],undefined);
+  return Response.json({code:200,data:{user_id:12,username:credentials.username,token:validToken}});
+ });
+ assert.equal(r.status,200);assert.equal(count,1);
 });
 test('member status and unlink are isolated; repeated login is rate limited',async()=>{
  const {run}=setup();await run(req('POST',credentials));
