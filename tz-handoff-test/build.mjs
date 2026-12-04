@@ -12,7 +12,7 @@ await build({
  bundle:true,platform:'node',format:'esm',target:'node24',
  loader:{'.sql':'text'},sourcemap:false,logLevel:'warning'
 });
-for(const name of ['index.html','client.js','styles.css','bookmark.html','bookmark-client.js','bookmarklet-data.js','bookmark.css']){
+for(const name of ['index.html','client.js','styles.css','bookmark.html','bookmark-client.js','bookmarklet-data.js','bookmark.css','mobile-bookmark.html','mobile-bookmark-client.js','mobile-bookmark-setup.js','mobile-bookmark.css']){
  await copyFile(new URL(name,root),new URL('./assets/'+name,dist));
 }
 await copyFile(new URL('../public/tz-login-helper-test.zip',root),new URL('./assets/tz-login-helper-test.zip',dist));

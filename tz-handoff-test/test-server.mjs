@@ -67,3 +67,36 @@ test('only allowlisted static pages load with self-hosted scripts and strict CSP
  }
  for(const path of ['/server.ts','/README.md','/api/admin/accounts','/../server.ts'])assert.equal((await f.request(path)).status,404);
 });
+
+test('mobile entry has separate assets while the original desktop route is unchanged',async t=>{
+ const f=await fixture(t);
+ const desktop=await f.request('/bookmark'),mobile=await f.request('/bookmark?mobile=1');
+ assert.equal(mobile.status,200);
+ assert.match(desktop.text,/src="\/bookmark-client.js"/);
+ assert.doesNotMatch(desktop.text,/mobile-bookmark-client/);
+ assert.match(mobile.text,/src="\/mobile-bookmark-client.js"/);
+ assert.match(mobile.text,/readonly/);
+ assert.doesNotMatch(mobile.text,/拖到書籤列|Chrome 助手|\/login"/);
+ for(const path of ['/mobile-bookmark-client.js','/mobile-bookmark-setup.js','/mobile-bookmark.css']){
+  const response=await f.request(path);assert.equal(response.status,200);assert.equal(response.headers['cache-control'],'no-store');
+ }
+ for(const path of ['/bookmark?mobile=0','/bookmark?mobile=1&x=1','/bookmark?mobile=1&mobile=1','/api/test-config?mobile=1','/api/tz-handoff?mobile=1&x=1'])assert.equal((await f.request(path)).status,400);
+});
+
+test('mobile start returns precise server time with the original stored expiry and owner cookie',async t=>{
+ const f=await fixture(t),before=Date.now();
+ const started=await f.request('/api/tz-handoff?mobile=1',{method:'POST',body:{username:'member1'}}),after=Date.now(),pair=JSON.parse(started.text);
+ assert.equal(started.status,200);
+ assert.ok(Number.isSafeInteger(pair.serverNow)&&pair.serverNow>=before&&pair.serverNow<=after);
+ assert.ok(pair.expiresAt>pair.serverNow&&pair.expiresAt-pair.serverNow<=180000);
+ assert.equal(f.db.sql.prepare("SELECT allowed_at FROM tz_binding_attempts WHERE member_id LIKE 'tz-handoff:%'").get().allowed_at,pair.expiresAt);
+ assert.equal(started.cookies.length,1);
+ assert.match(started.cookies[0],new RegExp('^'+TEST_OWNER_COOKIE+'='));
+ for(const attribute of ['HttpOnly','Secure','SameSite=Strict','Path=/'])assert.ok(started.cookies[0].includes(attribute));
+ assert.match(started.headers['cache-control'],/\bno-store\b/);
+ const cancelled=await f.request('/api/tz-handoff',{method:'DELETE',cookie:jar(started),headers:{'X-TZ-Login-Attempt':pair.attemptId}});
+ assert.equal(cancelled.status,200);
+ const desktopFixture=await fixture(t);
+ const desktop=await desktopFixture.request('/api/tz-handoff',{method:'POST',body:{username:'member1'}});
+ assert.equal(desktop.status,200);assert.equal(Object.hasOwn(JSON.parse(desktop.text),'serverNow'),false);
+});

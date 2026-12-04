@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>星準｜手機書籤登入測試</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/mobile-bookmark.css">
+  <script type="module" src="/mobile-bookmark-client.js"></script>
+  <script type="module" src="/mobile-bookmark-setup.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="brand" href="/bookmark?mobile=1">星準<span class="brand-subtitle">手機書籤登入測試</span></a>
+      <span class="test-badge">Safari 測試版</span>
+    </header>
+    <main>
+      <div class="intro">
+        <p class="eyebrow">手機免安裝入口</p>
+        <h1>先存書籤，<br>再開始登入。</h1>
+        <p class="intro-copy">請在 iPhone 的 Safari 開啟此頁。<br>若目前在 App 內瀏覽，點指南針圖示改用 Safari。</p>
+      </div>
+      <div class="workspace">
+        <section class="panel login-panel" aria-labelledby="login-title">
+          <div class="section-label"><span>01</span><p>已有測試書籤可直接開始</p></div>
+          <h2 id="login-title">開啟 TZ 登入</h2>
+          <div class="account-box"><span class="field-label">本次測試帳號</span><strong id="test-account">正在讀取…</strong><span class="account-note">密碼與人機驗證都在 TZ 官方頁面完成</span></div>
+          <p id="status-line" class="status-line" role="status" aria-live="polite">正在讀取測試設定…</p>
+          <p id="error-message" class="error-message" role="alert" hidden></p>
+          <button id="bookmark-start" class="button button-primary" type="button" disabled>開啟 TZ 並登入 →</button>
+          <div id="pair-panel" class="pair-panel" hidden>
+            <div class="pair-heading"><h3>請保留這個 Safari 分頁</h3><span class="time-badge">三分鐘內有效</span></div>
+            <ol class="handoff-steps">
+              <li>在新開的 TZ 頁面，點已存好的「星準登入（手機測試）」書籤。</li>
+              <li>等浮窗顯示「已就緒」，再完成人機驗證及登入。</li>
+              <li>等候返回星準；若沒有自動返回，切回這個分頁查看結果。</li>
+            </ol>
+            <p class="small-note">若 TZ 已登入，請先登出，再重新開始。重新整理 TZ 後也要重新開始。</p>
+            <button id="cancel-button" class="cancel-button" type="button">取消本次登入</button>
+          </div>
+          <div id="success-panel" class="success-panel" hidden>
+            <span class="success-check" aria-hidden="true">✓</span><h3>測試登入完成</h3>
+            <dl><div><dt>帳號</dt><dd id="success-username"></dd></div><div><dt>會員 ID</dt><dd id="success-member-id"></dd></div></dl>
+            <p>已核實 TZ 會員身分並建立測試登入。</p>
+            <button id="logout-button" class="button button-outline" type="button">登出測試，重新測一次</button>
+          </div>
+        </section>
+        <section class="panel install-panel" aria-labelledby="bookmark-title">
+          <div class="section-label"><span>02</span><p>還沒存書籤才需要設定</p></div>
+          <h2 id="bookmark-title">第一次設定書籤</h2>
+          <p class="muted">之前存好的測試書籤可以沿用。請先完成設定，再按上方登入按鈕。</p>
+          <a id="bookmark-link" hidden aria-disabled="true">星準登入（手機測試）</a>
+          <p id="bookmark-hint" class="small-note" role="status" aria-live="polite">正在準備書籤…</p>
+          <button id="copy-bookmark" class="button button-outline" type="button" disabled>複製書籤程式碼</button>
+          <p id="copy-status" class="small-note" role="status" aria-live="polite"></p>
+          <ol class="install-steps">
+            <li>點「複製書籤程式碼」。</li>
+            <li>在 Safari 選單中選「加入書籤」，名稱填「星準登入（手機測試）」。</li>
+            <li>開啟 Safari 書籤清單 → 編輯剛存的書籤，把網址全部刪掉，貼上剛複製的程式碼並儲存。</li>
+          </ol>
+          <p class="small-note">書籤網址開頭應是 javascript:。若無法自動複製，展開下方欄位，全選後手動複製。</p>
+          <details id="manual-copy"><summary>顯示程式碼，手動複製</summary><label for="bookmark-code">請複製整段內容</label><textarea id="bookmark-code" readonly spellcheck="false" autocapitalize="off" aria-label="完整書籤程式碼"></textarea></details>
+        </section>
+      </div>
+      <noscript><p class="error-message">此登入測試需要 Safari 開啟 JavaScript，請改用 Safari 開啟本頁。</p></noscript>
+    </main>
+    <footer class="site-footer"><span>星準 · 手機獨立測試</span><span>本次測試不變更正式站會員權限</span></footer>
+  </div>
+</body>
+</html>

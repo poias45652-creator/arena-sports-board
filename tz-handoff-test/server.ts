@@ -145,7 +145,7 @@ export function createTestApp(config:TestConfig,{fetcher=fetch,assetRoot=new URL
   return binding?.source_user_id===config.userId&&String(binding.username).trim().toLowerCase()===config.username.toLowerCase()?found:null;
  };
  const dispatch=async(request:Request,raw:Buffer)=>{
-  const path=new URL(request.url).pathname,method=request.method;
+  const url=new URL(request.url),path=url.pathname,method=request.method,mobile=url.search==='?mobile=1';
   if(path==='/health'&&method==='GET')return json({ok:true,testOnly:true});
   if(path==='/api/test-config'&&method==='GET')return json({username:config.username,officialUrl:'https://www.tz6868.com/login?id=login',expiresIn:180,testOnly:true});
   if(path==='/api/test-session'){
@@ -169,7 +169,15 @@ export function createTestApp(config:TestConfig,{fetcher=fetch,assetRoot=new URL
    cleanup();
    const active=db.sql.prepare("SELECT count(*) AS count FROM tz_binding_attempts WHERE member_id LIKE 'tz-handoff:%' AND allowed_at>?").get(Date.now());
    if(starting||Number(active?.count)>=MAX_ACTIVE_ATTEMPTS)return error('已有測試登入進行中，請先取消或等待到期。',429);
-   starting=true;try{return await handleTzHandoff(request,db,config.bindingKey,{enabled:false},handoffConfig,fetcher);}finally{starting=false;}
+   starting=true;
+   try{
+    const result=await handleTzHandoff(request,db,config.bindingKey,{enabled:false},handoffConfig,fetcher);
+    if(!mobile||!result.ok)return result;
+    // Mobile browsers need a relative lifetime; their wall clock need not match ours.
+    // The stored expiry and all ownership/session cookies remain unchanged.
+    const payload=await result.json();
+    return Response.json({...payload,serverNow:Date.now()},{status:result.status,headers:result.headers});
+   }finally{starting=false;}
   }
   if(path==='/api/tz-handoff/submit'&&method==='POST'){
    if(submitting)return error('登入核驗正在進行，請稍候。',429);
@@ -189,7 +197,10 @@ export function createTestApp(config:TestConfig,{fetcher=fetch,assetRoot=new URL
   }
   const staticFiles:Record<string,[string,string]>={
    '/':['index.html','text/html; charset=utf-8'],'/login':['index.html','text/html; charset=utf-8'],'/success':['index.html','text/html; charset=utf-8'],
-   '/bookmark':['bookmark.html','text/html; charset=utf-8'],
+   '/bookmark':[mobile?'mobile-bookmark.html':'bookmark.html','text/html; charset=utf-8'],
+   '/mobile-bookmark-client.js':['mobile-bookmark-client.js','text/javascript; charset=utf-8'],
+   '/mobile-bookmark-setup.js':['mobile-bookmark-setup.js','text/javascript; charset=utf-8'],
+   '/mobile-bookmark.css':['mobile-bookmark.css','text/css; charset=utf-8'],
    '/bookmark-client.js':['bookmark-client.js','text/javascript; charset=utf-8'],
    '/bookmarklet-data.js':['bookmarklet-data.js','text/javascript; charset=utf-8'],
    '/bookmark.css':['bookmark.css','text/css; charset=utf-8'],
@@ -205,7 +216,8 @@ export function createTestApp(config:TestConfig,{fetcher=fetch,assetRoot=new URL
  };
  const server=createServer(async(req,res)=>{
   if(!trustedEdge(req,config)){await send(res,error('不接受此測試來源。',421));return;}
-  if(!req.url?.startsWith('/')||req.url.startsWith('//')||req.url.includes('?')||req.url.includes('#')){await send(res,error('不接受此測試網址。'));return;}
+  const mobileRoute=req.url==='/bookmark?mobile=1'||req.url==='/api/tz-handoff?mobile=1';
+  if(!req.url?.startsWith('/')||req.url.startsWith('//')||(req.url.includes('?')&&!mobileRoute)||req.url.includes('#')){await send(res,error('不接受此測試網址。'));return;}
   if(inflight>=MAX_HTTP_INFLIGHT){await send(res,error('測試服務目前忙碌。',429));return;}
   inflight++;
   let raw:Buffer|undefined;
