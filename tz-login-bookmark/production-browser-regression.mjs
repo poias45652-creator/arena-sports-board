@@ -7,7 +7,7 @@ import {build} from 'esbuild';
 
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 const APP = 'https://arena-sports-board.onrender.com', TZ = 'https://www.tz6868.com';
-const OWNER_PAGE = APP + '/login', RETURN_PAGE = APP + '/platforms', TZ_LOGIN = TZ + '/login?id=login';
+const OWNER_PAGE = APP + '/login', RETURN_PAGE = APP + '/platforms', TZ_LOGIN = TZ + '/';
 const USERNAME = 'fixture-tz', ATTEMPT = 'a'.repeat(64), SECRET = 'b'.repeat(64);
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const TOKEN = [encode({alg: 'HS256', typ: 'JWT'}), encode({sub: 'synthetic-only'}), 'c3ludGhldGlj'].join('.');
@@ -54,7 +54,7 @@ const reactSource = await compile(`
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {BookmarkSetup} from './app/login/tz-bookmark';
-createRoot(document.getElementById('react-root')).render(React.createElement(BookmarkSetup,{supported:true,onUseHelper:()=>{}}));
+createRoot(document.getElementById('react-root')).render(React.createElement(BookmarkSetup,{supported:true}));
 `);
 const returnSource = `const response=await fetch('/api/tz-handoff/session',{cache:'no-store'});const value=await response.json();document.getElementById('session-status').textContent=value.signedIn&&value.source==='tz'?'verified':'unsigned';`;
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return {promise, resolve}; }
@@ -88,7 +88,7 @@ async function fixture({holdSubmit = false, holdSession = false, failReturn = fa
     try {
       if ([APP, TZ].includes(url.origin) && url.pathname === '/favicon.ico') return await route.fulfill({status: 204, body: ''});
       if (url.origin === TZ) {
-        if (method === 'GET' && ['/login','/home'].includes(url.pathname)) return await route.fulfill({contentType: 'text/html', body: tzHTML});
+        if (method === 'GET' && ['/','/home'].includes(url.pathname)) return await route.fulfill({contentType: 'text/html', body: tzHTML});
         if (method === 'POST' && url.pathname === '/api/v2/login') {
           assert.equal(request.postData(), '{}', 'Fixture never accepts real login credentials');
           state.loginCount++; state.order.push('tz:login'); return await json({code: 200, data: {username: USERNAME, user_id: 42, token: TOKEN}});

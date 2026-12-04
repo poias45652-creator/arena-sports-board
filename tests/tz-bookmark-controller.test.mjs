@@ -36,7 +36,7 @@ function fixture(t,{session={},ttl=180000,onRequest,onComplete,popupBlocked=fals
   const errors=[],calls=[],ownerPosts=[],bookmarkPosts=[],states=[],completed=[],cancelled=[],failures=[],navigations=[],replacements=[],opens=[],order=[];
   const owner=new Surface(errors),popup=new Surface(errors),body=new Surface(errors);
   Object.assign(owner,{location:{origin,protocol:'https:',pathname:'/login'},crypto:webcrypto,focus(){}});owner.top=owner;
-  Object.assign(popup,{location:{origin:TZ,href:TZ+'/login?id=login',
+  Object.assign(popup,{location:{origin:TZ,href:TZ+'/',
     assign(value){if(navigationThrows)throw Error('synthetic navigation failure');navigations.push(value);},
     replace(value){if(navigationThrows||replaceThrows)throw Error('synthetic navigation failure');replacements.push(value);}},crypto:webcrypto,closed:false,opener:owner,close(){this.closed=true;}});popup.top=popup;
   for(const win of [owner,popup]){
@@ -95,7 +95,7 @@ async function arm(f){f.controller.start();f.clickBookmark();await flush();asser
 test('production controller waits for the deliberate start and opens TZ synchronously before requests',async t=>{
   const f=fixture(t);assert.equal(f.opens.length,0);assert.equal(f.calls.length,0);
   f.controller.start();f.controller.start();assert.equal(f.order[0],'open');assert.equal(f.opens.length,1);
-  assert.equal(f.opens[0][0],TZ+'/login?id=login');
+  assert.equal(f.opens[0][0],TZ+'/');
   f.clickBookmark();await flush();
   assert.deepEqual(f.ownerPosts.map(post=>post.data.type),['challenge','start']);
   const start=f.ownerPosts.at(-1).data;assert.match(start.ownerNonce,/^[a-f0-9]{32}$/);assert.match(start.clientNonce,/^[a-f0-9]{32}$/);
@@ -128,7 +128,7 @@ test('actual production bookmarklet submits one normal login and returns only af
 
 test('a blocked popup keeps the deliberate start available without submitting or silently opening another destination',async t=>{
   const f=fixture(t,{popupBlocked:true});f.controller.start();
-  assert.equal(f.opens.length,1);assert.equal(f.opens[0][0],TZ+'/login?id=login');
+  assert.equal(f.opens.length,1);assert.equal(f.opens[0][0],TZ+'/');
   assert.equal(f.calls.length,0);assert.equal(f.ownerPosts.length,0);assert.equal(f.completed.length,0);
   assert.equal(f.states.at(-1).phase,'ready');assert.match(f.states.at(-1).message,/彈出式視窗/);
 });

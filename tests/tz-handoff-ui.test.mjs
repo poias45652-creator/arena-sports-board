@@ -219,7 +219,7 @@ test('pagehide cancels and back-forward restoration clears the old pairing',asyn
   assert.deepEqual(calls,['DELETE']);assert.equal(message,'登入配對已中斷，請重新開始。');ui.unmount();
 });
 
-async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',method='bookmark'}={}) {
+async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com'}={}) {
   const browser=setup(t),calls=[];
   window.location.origin=origin;window.top=window;
   globalThis.fetch=async(path,options={})=>{
@@ -238,7 +238,6 @@ async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled
   const ui=renderer(LoginPage);ui.render();await flush();
   nodes(ui.render()).find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:username}});
   ui.render();await flush();let tree=nodes(ui.render());
-  if(method==='helper'){tree.find(node=>node.type==='BookmarkSetup').props.onUseHelper();tree=nodes(ui.render());}
   for(const node of tree.filter(node=>node.type==='TurnstileWidget'))node.props.onToken(node.props.source==='tz'?'official-captcha-fixture':'site-captcha-fixture');
   const password=tree.find(node=>node.type==='Input'&&node.props.id==='login-password');
   if(password)password.props.onChange({target:{value:'password-fixture'}});
@@ -309,30 +308,25 @@ test('late pairing creation after page unmount is revoked without exposing pairi
   assert.deepEqual(page.browser.redirects,[]);
 });
 
-// Installation is an explicit fallback; the default remains the accepted bookmark flow.
-test('explicit helper fallback retains installer links and original completion routing',async t=>{
-  const page=await preparedPage(t,{method:'helper'});
-  assert.ok(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-helper.zip'));
-  assert.ok(page.tree.some(node=>node.type==='a'&&node.props.href==='/tz-login-safari.user.js'));
-  assert.match(JSON.stringify(page.tree),/手機流程尚待真機驗收/);
+test('bookmark-only login retains original completion routing',async t=>{
+  const page=await preparedPage(t);
   await page.submit();
-  const handoff=nodes(page.ui.render()).find(node=>node.type==='TzHandoff');
-  assert.ok(handoff);
-  assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzBookmark'),false);
-  await handoff.props.onComplete({signedIn:true,source:'tz',platforms:true});
+  const tree=nodes(page.ui.render());
+  const bookmark=tree.find(node=>node.type==='TzBookmark');
+  assert.ok(bookmark);
+  assert.equal(bookmark.props.onUseHelper,undefined);
+  assert.equal(tree.some(node=>node.type==='TzHandoff'),false);
+  assert.equal(tree.some(node=>node.type==='a'&&['/tz-login-helper.zip','/tz-login-safari.user.js'].includes(node.props.href)),false);
+  await bookmark.props.onComplete({signedIn:true,source:'tz',platforms:true});
   assert.deepEqual(page.browser.redirects,['/platforms']);page.ui.unmount();
 });
 
-test('bookmark pairing is disabled on an unsupported origin and helper remains available',async t=>{
+test('bookmark pairing is disabled on an unsupported origin without the removed setup fallback',async t=>{
   const page=await preparedPage(t,{origin:'https://site.test'});
   const setup=page.tree.find(node=>node.type==='BookmarkSetup');
   assert.equal(setup.props.supported,false);
   assert.equal(page.tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
   await page.submit();
   assert.equal(page.calls.some(call=>call.method==='POST'),false);
-  setup.props.onUseHelper();
-  const tree=nodes(page.ui.render());
-  assert.equal(tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,false);
-  await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
-  assert.ok(nodes(page.ui.render()).some(node=>node.type==='TzHandoff'));page.ui.unmount();
+  assert.equal(setup.props.onUseHelper,undefined);page.ui.unmount();
 });
