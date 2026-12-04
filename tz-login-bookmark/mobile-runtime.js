@@ -30,9 +30,10 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
   toggle.addEventListener('click', event => { if (event.isTrusted) setExpanded(panel.hidden); });
   collapse.addEventListener('click', event => { if (event.isTrusted) setExpanded(false); });
 
-  let ownerWindow, clientNonce, ownerNonce, context, phase = 'hello', timer, captured;
+  let ownerWindow, clientNonce, ownerNonce, pinnedOwnerNonce, context, phase = 'hello', timer, captured;
   const noncePattern = /^[a-f0-9]{32}$/;
   function exact(value, keys) { return value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === [...keys].sort().join(','); }
+  function usablePeer(peer) { try { return !!peer && peer !== win && !peer.closed && typeof peer.postMessage === 'function'; } catch { return false; } }
   function post(type, extra = {}) {
     ownerWindow.postMessage({channel: CHANNEL, version: 1, source: 'bookmark', type, clientNonce, ...extra}, OWNER_ORIGIN);
   }
@@ -50,6 +51,8 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
     if (notify && ownerNonce) try { post('error', {ownerNonce, attemptId, code}); } catch {}
     context = undefined; ownerNonce = undefined; clientNonce = undefined;
     host.setAttribute('data-state', 'done'); cancel.disabled = true;
+    hint.textContent = success ? '已送交登入結果；收合只會隱藏這個訊息。' : '本次連線已結束；收合只會隱藏訊息，請回星準重新開始。';
+    if (!usablePeer(ownerWindow)) back.textContent = '回星準重新開始';
     toggle.textContent = success ? '星準｜查看結果' : code === 'cancelled' ? '星準｜已取消' : code === 'expired' ? '星準｜已逾時' : '星準｜查看訊息';
     setExpanded(!success && code !== 'cancelled');
     status.textContent = success ? '已送交星準，請回原分頁查看登入結果。'
@@ -100,10 +103,27 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
     } catch { finish('observer_unavailable'); }
   }
   function onMessage(event) {
+    // Some mobile navigations clear the child's opener while the original
+    // owner still retains its captured WindowProxy. A probe shares no attempt
+    // context; the owner's receive handler must still verify this exact popup
+    // before sharing any attempt context. Bind once, then require
+    // the same source and probe nonce through the existing handshake.
+    if (phase === 'hello' && !ownerWindow && event.origin === OWNER_ORIGIN) {
+      const value = event.data;
+      if (exact(value, ['channel', 'version', 'source', 'type', 'ownerNonce'])
+        && value.channel === CHANNEL && value.version === 1 && value.source === 'owner' && value.type === 'probe'
+        && typeof value.ownerNonce === 'string' && noncePattern.test(value.ownerNonce) && usablePeer(event.source)) {
+        ownerWindow = event.source; pinnedOwnerNonce = value.ownerNonce;
+        back.textContent = '回到原星準分頁'; status.textContent = '已找到原星準分頁，正在確認本次連線。';
+        try { post('hello'); } catch { finish('handshake_timeout', false); }
+      }
+      return;
+    }
     if (phase === 'done' || event.source !== ownerWindow || event.origin !== OWNER_ORIGIN) return;
     const value = event.data, base = ['channel', 'version', 'source', 'type', 'clientNonce', 'ownerNonce'];
     if (!value || value.channel !== CHANNEL || value.version !== 1 || value.source !== 'owner'
-      || value.clientNonce !== clientNonce || typeof value.ownerNonce !== 'string' || !noncePattern.test(value.ownerNonce)) return;
+      || value.clientNonce !== clientNonce || typeof value.ownerNonce !== 'string' || !noncePattern.test(value.ownerNonce)
+      || (pinnedOwnerNonce && value.ownerNonce !== pinnedOwnerNonce)) return;
     if (value.type === 'unavailable' && phase === 'hello' && exact(value, [...base, 'code'])
       && ['no_active_attempt', 'wrong_tab', 'expired', 'already_connected'].includes(value.code)) {
       finish(value.code, false); return;
@@ -123,21 +143,23 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
       const success = value.status === 'signed_in'; finish('invalid_response', false, success);
       if (success) {
         status.textContent = '星準已完成登入，正在返回。';
-        try { win.location.assign(OWNER_ORIGIN + '/bookmark'); } catch { try { ownerWindow.focus(); } catch {} }
+        try { win.location.assign(OWNER_ORIGIN + '/bookmark?mobile=1'); } catch { try { ownerWindow.focus(); } catch {} }
       }
     }
   }
   cancel.addEventListener('click', event => { if (event.isTrusted && phase !== 'sent') finish('cancelled'); });
-  back.addEventListener('click', event => { if (event.isTrusted) try { ownerWindow?.focus(); } catch {} });
-  let hasOwner = false;
+  back.addEventListener('click', event => {
+    if (!event.isTrusted) return;
+    if (usablePeer(ownerWindow)) { try { ownerWindow.focus(); return; } catch {} }
+    try { win.location.assign(OWNER_ORIGIN + '/bookmark?mobile=1'); } catch {}
+  });
+  try { if (usablePeer(win.opener)) ownerWindow = win.opener; } catch {}
   try {
-    ownerWindow = win.opener;
-    if (!ownerWindow || ownerWindow === win || ownerWindow.closed) throw Error('no_owner');
-    hasOwner = true;
     clientNonce = [...win.crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
     win.addEventListener('message', onMessage); win.addEventListener('pagehide', onPagehide);
-    schedule(45000, 'handshake_timeout');
-    post('hello');
-  } catch { finish(hasOwner ? 'handshake_timeout' : 'no_owner', false); }
+    timer = timers.setTimeout(() => finish(ownerWindow ? 'handshake_timeout' : 'no_owner'), 45000);
+    if (ownerWindow) post('hello');
+    else { status.textContent = '正在重新連接原星準分頁，請稍候。'; back.textContent = '回星準重新開始'; }
+  } catch { finish(ownerWindow ? 'handshake_timeout' : 'no_owner', false); }
   return {cancel: () => finish('cancelled')};
 }

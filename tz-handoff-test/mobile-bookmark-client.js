@@ -79,10 +79,18 @@ export function createMobileBookmarkLoginApp({document,window,bookmarkletUrl,fet
     if(disposed||suspended||version!==generation)return;
     phase=failed?'error':'idle';error=failed?'未能確認取消結果，請重新整理此頁後再試。':reason;render();
   }
+  function probePopup(job){
+    // Safari may drop the child's opener while this page still retains the
+    // exact window it opened. Advertise only to that window; the existing
+    // source/origin + two-nonce handshake still gates all login context.
+    if(!job||!live(job)||!job.navigated||job.stage!=='hello'||job.expiresAt<=now())return;
+    try{job.popup.postMessage({channel:CHANNEL,version:1,source:'owner',type:'probe',ownerNonce:job.ownerNonce},TZ_ORIGIN);}catch{}
+  }
   function watchPopup(job){
     if(!live(job)||job.tokenAccepted)return;
     let closed=true;try{closed=job.popup.closed;}catch{}
     if(closed){void cancel('TZ 分頁已關閉或連線已中斷，請回此頁重新開始。');return;}
+    probePopup(job);
     windowTimer=later(()=>watchPopup(job),1000);
   }
   function acceptSession(data){
@@ -95,8 +103,10 @@ export function createMobileBookmarkLoginApp({document,window,bookmarkletUrl,fet
     try{
       if(!job.popup.closed){job.popup.location.replace(APP_ORIGIN+RETURN_PATH);return;}
     }catch{}
-    // The unchanged bookmark's signed_in fallback targets the desktop test URL.
-    // Keep this verified session and ask the user to return to the mobile owner.
+    // If opener was cleared, postMessage can survive while parent navigation
+    // is denied. The already-bound runtime may navigate its own tab, but only
+    // after complete + GET session have confirmed the login above.
+    try{post(job,'result',{attemptId:job.attemptId,status:'signed_in'});}catch{}
     returnNotice='測試登入已完成；若 TZ 沒有自動返回，請手動切回 Safari 原本的星準手機測試分頁。';render();
   }
   async function poll(job){
@@ -284,6 +294,7 @@ export function createMobileBookmarkLoginApp({document,window,bookmarkletUrl,fet
   listen(el['cancel-button'],'click',()=>void cancel());
   listen(el['logout-button'],'click',()=>void logout());
   listen(window,'message',receive);
+  listen(window,'focus',()=>probePopup(current));
   listen(window,'pagehide',interrupt);
   listen(window,'pageshow',event=>{if(event.persisted&&!disposed){suspended=false;void init().then(()=>{if(interrupted&&phase==='idle'){error='先前登入連線已中斷，請重新開始。';render();}interrupted=false;});}});
   render();

@@ -109,6 +109,61 @@ test('a blocked popup does not create a pair or pretend to start',async t=>{
   assert.match(f.el['error-message'].textContent,/彈出式視窗/);assert.equal(f.el['bookmark-start'].disabled,false);
 });
 
+test('mobile owner reconnects its captured TZ window after opener is cleared and still requires verified session',async t=>{
+  const f=setup(t);await f.app.init();await f.app.start();
+  f.popup.opener=null;f.clickActualBookmark();await flush();
+  assert.equal(f.bookmarkPosts.length,0);
+  assert.equal(f.popup.__xzOfficialLoginObserverV1,undefined);
+  t.mock.timers.tick(1000);await flush();
+  const probe=f.ownerPosts.find(post=>post.data.type==='probe');
+  assert.ok(probe);assert.equal(probe.target,TZ);
+  assert.deepEqual(Object.keys(probe.data).sort(),['channel','ownerNonce','source','type','version']);
+  assert.match(probe.data.ownerNonce,/^[a-f0-9]{32}$/);
+  assert.equal(f.ownerPosts.find(post=>post.data.type==='challenge').data.ownerNonce,probe.data.ownerNonce);
+  assert.equal(f.popup.__xzOfficialLoginObserverV1.attemptId,ATTEMPT);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);
+  f.capture();await flush();
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
+  assert.equal(f.el['success-panel'].hidden,true);assert.deepEqual(f.navigations,[]);
+  f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.el['success-panel'].hidden,false);
+  assert.deepEqual(f.navigations,[APP+'/bookmark?mobile=1']);
+  assert.equal(f.openCalls.length,1);
+  assert.equal(JSON.stringify(f.ownerPosts).includes(SECRET),false);
+  assert.equal(JSON.stringify(f.ownerPosts).includes(TOKEN),false);
+});
+
+test('returning focus can probe the pending captured popup but probes stop after connection and cancellation',async t=>{
+  const f=setup(t);await f.app.init();
+  f.owner.emit('focus');assert.equal(f.ownerPosts.length,0);
+  await f.app.start();f.popup.opener=null;f.clickActualBookmark();
+  f.owner.emit('focus');await flush();
+  assert.equal(f.popup.__xzOfficialLoginObserverV1.attemptId,ATTEMPT);
+  const count=f.ownerPosts.filter(post=>post.data.type==='probe').length;
+  t.mock.timers.tick(5000);f.owner.emit('focus');await flush();
+  assert.equal(f.ownerPosts.filter(post=>post.data.type==='probe').length,count);
+  await f.app.cancel();f.owner.emit('focus');t.mock.timers.tick(1000);await flush();
+  assert.equal(f.ownerPosts.filter(post=>post.data.type==='probe').length,count);
+});
+
+test('discovery cannot revive a closed or expired popup or redirect a connection to a different TZ window',async t=>{
+  const f=setup(t);await f.app.init();await f.app.start();
+  t.mock.timers.tick(1000);await flush();
+  const probe=f.ownerPosts.find(post=>post.data.type==='probe');
+  assert.ok(probe);
+  let rejected;
+  const other={postMessage(data){rejected=data;}};
+  f.send('hello',{}, {source:other});
+  assert.equal(rejected.code,'wrong_tab');
+  assert.equal(f.ownerPosts.some(post=>post.data.type==='start'),false);
+  f.popup.closed=true;t.mock.timers.tick(1000);await flush();
+  const count=f.ownerPosts.filter(post=>post.data.type==='probe').length;
+  f.owner.emit('focus');t.mock.timers.tick(180000);await flush();
+  assert.equal(f.ownerPosts.filter(post=>post.data.type==='probe').length,count);
+  assert.ok(f.calls.some(call=>call.method==='DELETE'));
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);
+});
+
 test('matching login is consumed once and submit ready alone never grants a session',async t=>{
   const f=setup(t);await f.app.init();await f.app.start();f.arm();
   const data=f.send('login',{attemptId:ATTEMPT,token:TOKEN});
@@ -289,12 +344,12 @@ test('owner returns the still-open TZ tab after normal navigation destroys the a
   assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
 });
 
-test('mobile navigation denial preserves the verified session instead of returning through the desktop bookmark fallback',async t=>{
+test('mobile navigation denial lets the bound bookmark return itself only after verified session',async t=>{
   const f=setup(t);await f.app.init();await f.app.start();f.clickActualBookmark();await flush();f.capture();await flush();
   let denied=0;f.popup.location.replace=()=>{denied++;throw new DOMException('blocked','SecurityError');};
   f.setReady(true);t.mock.timers.tick(2000);await flush();
-  assert.equal(denied,1);assert.deepEqual(f.navigations,[]);
-  assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,0);
+  assert.equal(denied,1);assert.deepEqual(f.navigations,[APP+'/bookmark?mobile=1']);
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,1);
   assert.match(f.el['status-line'].textContent,/測試登入已完成.*手動切回 Safari/);
   assert.equal(f.el['success-panel'].hidden,false);assert.equal(f.el['error-message'].hidden,true);
   assert.equal(f.calls.some(call=>call.method==='DELETE'),false);

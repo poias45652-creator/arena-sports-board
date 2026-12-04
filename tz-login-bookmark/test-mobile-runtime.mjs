@@ -63,11 +63,11 @@ function harness({origin = TZ, iframe = false, opener = 'owner', cryptoFails = f
   };
   const runtime = create(deps);
   const host = doc.getElementById('xz-tz-bookmark-v1');
-  const clientNonce = posts.find(post => post.data.type === 'hello')?.data.clientNonce;
   const env = {runtime, deps, create, win, doc, owner, body, host, posts, observed, cancelled, navigations, effects, jobs, events,
     get cryptoCalls() { return cryptoCalls; },
     node: id => host?.testShadow.find(id),
-    ownerMessage(type, extra = {}) { return {channel: CHANNEL, version: 1, source: 'owner', type, clientNonce, ownerNonce: OWNER_NONCE, ...extra}; },
+    ownerMessage(type, extra = {}) { return {channel: CHANNEL, version: 1, source: 'owner', type, clientNonce: posts.find(post => post.data.type === 'hello')?.data.clientNonce, ownerNonce: OWNER_NONCE, ...extra}; },
+    probe(extra = {}, overrides = {}) { this.send({channel: CHANNEL, version: 1, source: 'owner', type: 'probe', ownerNonce: OWNER_NONCE, ...extra}, overrides); },
     send(value, overrides = {}) { for (const listener of [...(events.get('message') || [])]) listener({source: owner, origin: OWNER, data: value, ...overrides}); },
     challenge() { this.send(this.ownerMessage('challenge')); },
     arm(value = publicContext()) { this.challenge(); this.send(this.ownerMessage('start', {publicContext: value})); },
@@ -99,14 +99,93 @@ test('bookmark runtime is limited to the official top page and starts only a non
   const restarted = env.create(env.deps); assert.ok(restarted); assert.equal(env.body.children.length, 1); assert.equal(env.cryptoCalls, 2); restarted.cancel();
 });
 
-test('missing or invalid opener, crypto and handshake posting failures fail closed', () => {
-  for (const options of [{opener: 'none'}, {opener: 'closed'}, {opener: 'self'}, {cryptoFails: true}, {postThrows: true}]) {
+test('missing or invalid opener waits only 45 seconds for owner discovery without observing login', () => {
+  for (const opener of ['none', 'closed', 'self']) {
+    const env = harness({opener});
+    assert.equal(env.host.getAttribute('data-state'), 'active'); assert.equal(env.jobs.size, 1);
+    assert.equal(env.node('xz-tz-mobile-details').hidden, true); assert.match(env.node('status').textContent, /正在重新連接/);
+    assert.deepEqual(env.posts, []); assert.deepEqual(env.observed, []); assert.deepEqual(env.effects, []);
+    env.advance(44999); assert.equal(env.host.getAttribute('data-state'), 'active');
+    env.advance(1); assert.equal(env.host.getAttribute('data-state'), 'done'); assert.equal(env.jobs.size, 0);
+    assert.match(env.node('status').textContent, /沒有可用的原星準連線/);
+    assert.equal(env.events.get('message')?.size || 0, 0); assert.equal(env.events.get('pagehide')?.size || 0, 0);
+  }
+});
+
+test('crypto and handshake posting failures fail closed', () => {
+  for (const options of [{cryptoFails: true}, {postThrows: true}]) {
     const env = harness(options); assert.equal(env.host.getAttribute('data-state'), 'done');
     assert.deepEqual(env.observed, []); assert.deepEqual(env.effects, []); assert.equal(env.jobs.size, 0);
     assert.equal(env.events.get('message')?.size || 0, 0); assert.equal(env.events.get('pagehide')?.size || 0, 0);
-    assert.match(env.node('status').textContent, options.opener ? /沒有可用的原星準連線/ : /原星準分頁未回應完整配對資料/);
+    assert.match(env.node('status').textContent, /原星準分頁未回應完整配對資料/);
     assert.doesNotMatch(env.node('status').textContent, /改用助手/);
   }
+});
+
+test('a missing opener can bind one fixed-origin probe and complete the existing nonce handshake', async () => {
+  const env = harness({opener: 'none'});
+  env.probe();
+  assert.equal(env.posts.length, 1); assert.equal(env.posts[0].data.type, 'hello'); assert.equal(env.posts[0].destination, OWNER);
+  assert.deepEqual(env.observed, []); assert.deepEqual(env.effects, []); assert.equal(env.jobs.size, 1);
+  env.arm(); assert.equal(env.observed.length, 1); assert.equal(env.node('toggle').textContent, '星準｜已就緒');
+  const captured = await env.capture(); assert.equal(captured.token, undefined);
+  assert.equal(env.posts.filter(post => post.data.type === 'login').length, 1);
+  assert.equal(env.posts.at(-1).destination, OWNER); assert.equal(env.posts.at(-1).data.token, TOKEN);
+  env.pagehide(); assert.equal(env.jobs.size, 0);
+});
+
+test('discovery ignores foreign origins, invalid sources and any extra probe fields', () => {
+  const invalidData = [{channel: 'other'}, {version: 2}, {source: 'bookmark'}, {type: 'challenge'},
+    {ownerNonce: 'short'}, {ownerNonce: 'F'.repeat(32)}, {ownerNonce: null}, {clientNonce: 'a'.repeat(32)},
+    {attemptId: ATTEMPT}, {token: TOKEN}, {pairSecret: 'b'.repeat(64)}];
+  for (const change of invalidData) {
+    const env = harness({opener: 'none'}); env.probe(change);
+    assert.deepEqual(env.posts, []); assert.deepEqual(env.observed, []); assert.equal(env.jobs.size, 1); env.runtime.cancel();
+  }
+  for (const source of [null, {}, {closed: true, postMessage() {}}, {get closed() { throw Error('blocked'); }}]) {
+    const env = harness({opener: 'none'}); env.probe({}, {source});
+    assert.deepEqual(env.posts, []); assert.deepEqual(env.observed, []); env.runtime.cancel();
+  }
+  const env = harness({opener: 'none'});
+  env.probe({}, {origin: 'https://evil.test'}); env.probe({}, {source: env.win});
+  env.send(null); env.send([]); assert.deepEqual(env.posts, []); assert.deepEqual(env.observed, []); env.runtime.cancel();
+});
+
+test('a probe pins both source and owner nonce and cannot reset the discovery deadline', () => {
+  const env = harness({opener: 'none'}), second = {closed: false, postMessage() { throw Error('must not rebind'); }};
+  env.advance(44000); env.probe(); const jobs = [...env.jobs.entries()];
+  env.probe({ownerNonce: 'e'.repeat(32)}); env.probe({}, {source: second});
+  env.send(env.ownerMessage('challenge', {ownerNonce: 'e'.repeat(32)}));
+  env.send(env.ownerMessage('challenge'), {source: second});
+  assert.equal(env.posts.length, 1); assert.deepEqual(env.observed, []); assert.deepEqual([...env.jobs.entries()], jobs);
+  env.advance(1000); assert.equal(env.host.getAttribute('data-state'), 'done');
+  assert.match(env.node('status').textContent, /原星準分頁未回應完整配對資料/);
+  assert.equal(env.events.get('message')?.size || 0, 0); env.probe(); assert.equal(env.posts.length, 1);
+});
+
+test('a still-valid opener is never replaced by discovery probes', () => {
+  const env = harness(), other = {closed: false, postMessage() { throw Error('must retain opener'); }};
+  env.probe({}, {source: other}); env.probe({ownerNonce: 'e'.repeat(32)});
+  assert.equal(env.posts.length, 1); env.arm(); assert.equal(env.observed.length, 1); env.runtime.cancel();
+});
+
+test('cancellation and pagehide close discovery without accepting a late probe', () => {
+  for (const action of ['cancel', 'pagehide']) {
+    const env = harness({opener: 'none'});
+    if (action === 'cancel') env.runtime.cancel(); else env.pagehide();
+    env.probe(); assert.deepEqual(env.posts, []); assert.deepEqual(env.observed, []); assert.equal(env.jobs.size, 0);
+    assert.equal(env.events.get('message')?.size || 0, 0); assert.equal(env.events.get('pagehide')?.size || 0, 0);
+  }
+});
+
+test('return without a usable owner navigates only on a trusted click to the fixed mobile page', () => {
+  const env = harness({opener: 'none'}); env.advance(45000);
+  assert.equal(env.node('back').textContent, '回星準重新開始');
+  env.node('back').click(false); assert.deepEqual(env.navigations, []);
+  env.node('back').click(); assert.deepEqual(env.navigations, [OWNER + '/bookmark?mobile=1']);
+  const connected = harness(); connected.node('back').click(); assert.equal(connected.owner.focuses, 1);
+  assert.deepEqual(connected.navigations, []); connected.owner.closed = true; connected.node('back').click();
+  assert.deepEqual(connected.navigations, [OWNER + '/bookmark?mobile=1']); connected.runtime.cancel();
 });
 
 test('early unavailable diagnostics end only the initial handshake without observation or navigation', () => {
@@ -280,8 +359,8 @@ test('ready never redirects; only a valid signed_in result navigates once to the
   env.send(env.ownerMessage('result', {attemptId: ATTEMPT, status: 'signed_in'}), {source: {}});
   env.send(env.ownerMessage('result', {attemptId: ATTEMPT, status: 'signed_in'}), {origin: 'https://evil.test'});
   env.result('unknown'); assert.deepEqual(env.navigations, []);
-  env.result('signed_in'); assert.deepEqual(env.navigations, [OWNER + '/bookmark']);
-  assert.equal(new URL(env.navigations[0]).search, ''); assert.equal(new URL(env.navigations[0]).hash, '');
+  env.result('signed_in'); assert.deepEqual(env.navigations, [OWNER + '/bookmark?mobile=1']);
+  assert.equal(new URL(env.navigations[0]).search, '?mobile=1'); assert.equal(new URL(env.navigations[0]).hash, '');
   assert.equal(env.host.getAttribute('data-state'), 'done'); assert.equal(env.jobs.size, 0);
   env.result('signed_in'); assert.equal(env.navigations.length, 1);
   const failed = harness(); failed.arm(); await failed.capture(); failed.result('failed'); assert.deepEqual(failed.navigations, []); assert.equal(failed.host.getAttribute('data-state'), 'done');
@@ -360,11 +439,13 @@ test('mobile expiry expands its explanation but remains collapsible after cleanu
 });
 
 test('mobile connection errors expand useful details without claiming login success', () => {
-  const env = harness({opener: 'none'});
+  const env = harness({opener: 'none'}); env.advance(45000);
   assert.equal(env.node('toggle').textContent, '星準｜查看訊息'); assert.equal(env.node('xz-tz-mobile-details').hidden, false);
   assert.match(env.node('status').textContent, /沒有可用的原星準連線/); assert.equal(env.jobs.size, 0);
   env.node('collapse').click(); assert.equal(env.node('xz-tz-mobile-details').hidden, true);
   assert.deepEqual(env.posts, []); assert.deepEqual(env.observed, []); assert.deepEqual(env.navigations, []);
+  assert.match(env.node('collapse-hint').textContent, /本次連線已結束/);
+  assert.doesNotMatch(env.node('collapse-hint').textContent, /仍會持續連線/);
 });
 
 test('mobile summary distinguishes submitted identity from a confirmed login result', async () => {

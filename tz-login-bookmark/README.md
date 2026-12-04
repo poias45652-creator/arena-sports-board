@@ -44,3 +44,12 @@ CHROMIUM_PATH=/path/to/chromium node tz-login-bookmark/browser-regression.mjs
 ```
 
 若 Playwright Core 位於環境提供的其他路徑，可另設 `PLAYWRIGHT_MODULE` 為其 `index.mjs` 絕對路徑；缺少瀏覽器時此測試會失敗，不會假裝通過。
+
+
+## 手機獨立測試的雙向連線
+
+`/bookmark?mobile=1` 使用獨立的 `mobile-runtime.js` 與 `mobile-bookmarklet-data.js`。若 TZ 分頁的 `window.opener` 遺失，但原頁仍持有本次開啟的 WindowProxy，手機原頁會向這個固定分頁發送不含帳號、attempt 或憑證的 probe。書籤最多等待 45 秒，僅接受固定測試來源、完整欄位及有效 nonce，首次接收後固定來源視窗與 owner nonce，再走原本雙 nonce 握手。原頁始終要求訊息來源等於本次 popup。
+
+這個補救不會尋找其他分頁、重開視窗、放寬 CSP／COOP，或傳送配對秘密至 TZ。真正被瀏覽器切斷、關閉或逾時的連線仍停止；沒有可用原頁時，返回按鈕導向固定手機測試入口。收合只是 UI 操作，失敗提示不再宣稱連線仍持續。手機測試不變更原桌機入口或正式會員權限。
+
+`mobile-browser-regression.mjs` 使用全部攔截的本地合成回應，驗證原生 WindowProxy 在子頁主動清除 opener 後的重新握手、核實後返回、取消與錯誤分頁隔離。此測試不包含真實 TZ 登入或 iPhone Safari 實機驗收。
