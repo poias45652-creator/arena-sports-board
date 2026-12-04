@@ -22,6 +22,8 @@ function routeModule(file,extra={}){
   '@/lib/arena-session':moduleUrl('lib/arena-session.ts'),
   '@/lib/yj-viewer-account':moduleUrl('lib/yj-viewer-account.ts'),
   '@/lib/request-origin':moduleUrl('lib/request-origin.ts'),
+  '@/lib/tz-browser-login':asModule('export const tzBrowserConfig=()=>({enabled:false});'),
+  '@/lib/tz-handoff':asModule('export const tzHandoffConfig=()=>({enabled:false});'),
   '@/lib/tz-login':moduleUrl('lib/tz-login.ts'),...extra
  }))code=code.replaceAll(`'${name}'`,JSON.stringify(value));
  return import(asModule(code));

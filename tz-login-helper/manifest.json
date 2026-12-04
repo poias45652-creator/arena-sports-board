@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "星準 TZ 登入助手（測試版）",
+  "version": "0.1.0",
+  "minimum_chrome_version": "106",
+  "description": "經本人操作，在 TZ 正常登入後將登入結果交給星準核實。測試版尚未開放正式登入。",
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["https://www.tz6868.com/*", "https://arena-sports-board.onrender.com/*"],
+  "action": {"default_popup": "popup.html"},
+  "background": {"service_worker": "background.js", "type": "module"}
+}

@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>星準 TZ 登入助手</title><link rel="stylesheet" href="style.css"></head>
+<body><main><h1>星準 TZ 登入助手</h1><p class="note">電腦測試版，完整登入尚未驗收。</p><p>在 TZ 官方登入頁開啟助手，貼上星準提供的短效配對資料。請勿貼帳密或登入憑證。</p>
+<label for="pairing">星準配對資料</label><textarea id="pairing" rows="5" maxlength="4096" autocomplete="off" spellcheck="false"></textarea>
+<p>啟動後，請親自在 TZ 完成驗證並登入。助手只把這次成功登入的結果交給星準核實。</p>
+<button id="start" type="button">在 TZ 登入後接回星準</button><p id="status" role="status" aria-live="polite"></p></main><script type="module" src="popup.js"></script></body></html>

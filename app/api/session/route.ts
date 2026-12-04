@@ -5,6 +5,8 @@ import {tzLogin} from '@/lib/tz-login';
 import {hash,viewerToken,viewerCookie,VIEWER_USERNAME} from '@/lib/arena-session';
 import {viewerLogin} from '@/lib/yj-viewer-account';
 import {readTurnstileSettings} from '@/lib/turnstile-settings';
+import {tzBrowserConfig} from '@/lib/tz-browser-login';
+import {tzHandoffConfig} from '@/lib/tz-handoff';
 export const dynamic='force-dynamic';
 async function handle(request:Request){
  const db=getRawDb(),key=(env as unknown as Record<string,string>).TZ_BINDING_KEY;
@@ -24,7 +26,7 @@ async function handle(request:Request){
   const portal=new URL(request.url).searchParams.get('portal')==='1';
   const result=await tzLogin(request,db,key,fetch,config.secret,config.enabled,portal?(member,user,expiry)=>issueTableOnlySession(db,member,user,expiry):undefined);
   if(request.method==='POST'&&result.ok){result.headers.append('Set-Cookie',viewerCookie('',0));if(!result.headers.get('set-cookie')?.includes('__Host-xz_portal='))result.headers.append('Set-Cookie',portalCookie('',0));}
-  if(request.method==='GET')return Response.json({...await result.json(),turnstileRequired:config.enabled,turnstileSiteKey:config.enabled?config.siteKey:''},{status:result.status,headers:result.headers});
+  if(request.method==='GET')return Response.json({...await result.json(),turnstileRequired:config.enabled,turnstileSiteKey:config.enabled?config.siteKey:'',tzBrowserLoginEnabled:tzBrowserConfig().enabled,tzHandoffLoginEnabled:tzHandoffConfig().enabled},{status:result.status,headers:result.headers});
   return result;
  }catch{return Response.json({error:'登入驗證服務暫時無法使用，請稍後再試'},{status:503,headers:{'Cache-Control':'no-store'}});}
 }
