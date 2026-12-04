@@ -30,14 +30,15 @@
         <section class="panel install-panel" aria-labelledby="install-title">
           <div class="section-label"><span>01</span><p>首次使用</p></div>
           <h2 id="install-title">先安裝測試助手</h2>
-          <p class="muted">安裝完成後再建立配對，避免三分鐘有效期限在安裝時用完。</p>
-          <a class="button button-outline download-link" href="/tz-login-helper-test.zip" download>下載 Chrome 測試助手 <span aria-hidden="true">↓</span></a>
+          <p class="muted">只需安裝一次，登入時會自動開啟 TZ、接回此頁。</p>
+          <a class="button button-outline download-link" href="/tz-login-helper-test.zip" download>下載 Chrome 測試助手 0.2.0 <span aria-hidden="true">↓</span></a>
           <ol class="install-steps">
-            <li>下載 ZIP 並解壓縮。</li>
+            <li>若已裝舊版，先移除舊測試助手。下載新版 ZIP 並解壓縮。</li>
             <li>在 Chrome 開啟「管理擴充功能」，開啟「開發人員模式」。</li>
             <li>選擇「載入未封裝項目」，載入解壓縮後的助手資料夾。</li>
+            <li>重新整理此頁，看到「已偵測到測試助手」即可登入。</li>
           </ol>
-          <label class="installed-check"><input id="installed" type="checkbox"><span>我已在電腦 Chrome 安裝好測試助手</span></label>
+          <p id="helper-status" class="helper-status" role="status" aria-live="polite">正在偵測 Chrome 測試助手…</p>
           <p class="small-note">這份助手只用於本測試站；手機版不在本次測試範圍。</p>
         </section>
 
@@ -47,21 +48,17 @@
           <div class="account-box"><span class="field-label">本次測試帳號</span><strong id="test-account">正在讀取…</strong><span class="account-note">由測試站指定，無須輸入密碼</span></div>
           <p id="status-line" class="status-line" role="status" aria-live="polite">正在讀取測試設定…</p>
           <p id="error-message" class="error-message" role="alert" hidden></p>
-          <button id="start-button" class="button button-primary" type="button" disabled>開始配對 <span aria-hidden="true">→</span></button>
+          <button id="tz-handoff-auto-start" class="button button-primary" type="button" disabled>開啟 TZ 並登入 <span aria-hidden="true">→</span></button>
 
           <div id="pair-panel" class="pair-panel" hidden>
-            <div class="pair-heading"><h3>配對已建立</h3><span class="time-badge">三分鐘內有效</span></div>
+            <div class="pair-heading"><h3>本人完成 TZ 登入</h3><span class="time-badge">三分鐘內有效</span></div>
             <ol class="handoff-steps">
-              <li>複製本次配對資料，開啟 TZ 官方登入頁。</li>
-              <li>在 TZ 頁開啟 Chrome 助手，貼上資料並開始交接。</li>
-              <li>本人完成 TZ 驗證與登入，再返回此分頁確認結果。</li>
+              <li>在助手開啟的 TZ 官方頁面，完成人機驗證與帳號登入。</li>
+              <li>完成後會自動返回此頁，顯示測試結果。</li>
             </ol>
-            <div class="action-grid">
-              <button id="copy-button" class="button button-primary" type="button">複製配對資料</button>
-              <a id="official-link" class="button button-outline" href="https://www.tz6868.com/login?id=login" target="_blank" rel="noopener noreferrer">開啟 TZ 官方登入 ↗</a>
-            </div>
-            <button id="cancel-button" class="cancel-button" type="button">取消本次配對</button>
-            <p class="small-note">請保留此分頁。配對資料只貼到自己的星準測試助手。</p>
+            <p class="small-note">若 TZ 已直接進入首頁，請先在 TZ 登出，再重新開始這次測試。</p>
+            <button id="cancel-button" class="cancel-button" type="button">取消本次登入</button>
+            <p class="small-note">請保留此分頁，無須複製或貼上配對資料。</p>
           </div>
 
           <div id="success-panel" class="success-panel" hidden>

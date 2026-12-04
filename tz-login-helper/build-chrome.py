@@ -30,7 +30,6 @@ def package_files(test_mode=False):
         "config.js": (f"Object.freeze(['{PRODUCTION_ORIGIN}'])", f"Object.freeze(['{TEST_ORIGIN}'])"),
         "submit.js": (f"const allowedOrigin = '{PRODUCTION_ORIGIN}';", f"const allowedOrigin = '{TEST_ORIGIN}';"),
         "monitor.html": (f'href="{PRODUCTION_ORIGIN}/login"', f'href="{TEST_ORIGIN}/login"'),
-        "popup.html": ('<p class="note">電腦測試版，完整登入尚未驗收。</p>', '<p class="note">獨立測試站專用，完整登入尚未驗收。</p>'),
     }
     for name, (before, after) in replacements.items():
         files[name] = replace_once(files[name].decode(), before, after, name).encode()
@@ -39,20 +38,31 @@ def package_files(test_mode=False):
     if manifest.get("host_permissions") != [OFFICIAL_ORIGIN + "/*", PRODUCTION_ORIGIN + "/*"]:
         raise ValueError("Unexpected manifest hosts; refusing to broaden permissions")
     manifest["host_permissions"] = [OFFICIAL_ORIGIN + "/*", TEST_ORIGIN + "/*"]
-    manifest["name"] = "星準 TZ 登入助手（獨立測試站）"
+    manifest["name"] = "星準 TZ 自動登入助手（獨立測試站）"
+    manifest["version"] = "0.2.0"
+    manifest["background"]["service_worker"] = "auto-background.js"
+    manifest["content_scripts"] = [{"matches": [TEST_ORIGIN + "/*"], "js": ["auto-bridge.js"], "all_frames": False, "run_at": "document_start", "world": "ISOLATED"}]
+    manifest["action"].pop("default_popup", None)
     manifest["description"] = "僅連接星準獨立測試站；由本人完成 TZ 正常登入後交接。尚未完成真實登入驗收。"
     manifest["action"]["default_title"] = "星準 TZ 登入助手（獨立測試站）"
     files["manifest.json"] = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
-    files["README.md"] = f"""# 星準 TZ 登入助手（獨立測試站專用）
+    for name in ("background.js", "monitor.js", "popup.html", "popup.js"):
+        files.pop(name)
+    for name in ("auto-background.js", "auto-bridge.js", "auto-monitor.js"):
+        files[name] = (ROOT / name).read_bytes()
+    files["monitor.html"] = replace_once(files["monitor.html"].decode(), 'src="monitor.js"', 'src="auto-monitor.js"', "monitor script").encode()
+    files["README.md"] = f"""# 星準 TZ 自動登入助手 0.2.0（獨立測試站專用）
 
 這是 Chrome 電腦試用包，只接受 `{TEST_ORIGIN}` 核發的短效配對。不能接收正式站配對，也不會把登入結果送往正式站。仍須真實瀏覽器驗收，不能將安裝完成視為登入成功。
 
 1. 解壓縮本 ZIP，在 Chrome 開啟 `chrome://extensions`。
 2. 開啟「開發人員模式」，按「載入未封裝項目」，選 `tz-login-helper-test` 資料夾。
-3. 在測試站 `{TEST_ORIGIN}/login` 建立配對，保留原分頁。
-4. 開啟 TZ 官方 `{OFFICIAL_ORIGIN}`，按本助手並貼上配對 JSON；不要貼密碼、登入 token 或 HAR。
-5. 按「在 TZ 登入後接回星準」，等交接分頁就緒，再回 TZ 親自完成人機驗證與登入。
-6. 看到「已送回星準」後，回原測試站登入頁完成交接。該提示本身不代表完整登入已完成。
+3. 如已裝過舊版測試助手，先移除舊版再安裝本版，並重新載入測試站。請勿同時載入兩份測試助手。
+4. 在測試站 `{TEST_ORIGIN}/login` 確認指定帳號，按「開啟 TZ 並登入」，保留原分頁。助手會自動接收一次性配對、開啟官方登入頁，不用複製 JSON。
+5. 親自在 TZ 完成人機驗證與登入。成功交接後會回到原測試站，由伺服器完成登入。
+6. 「已送回星準」只表示已送交核實；必須以原測試站的實際登入結果為準。
+
+若 TZ 已登入，請自行登出後重新開始這次測試；助手只接收啟用後的本次正常登入結果，不讀取既有登入狀態。
 
 本助手只觀察啟用後固定官方登入請求的成功回應，最多 3 分鐘。不讀請求中的密碼、Cookie、Cloudflare token 或既有本機儲存。只向上述測試站傳送一次性配對與本次正常登入結果，並由後端官方會員接口核實。
 

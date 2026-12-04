@@ -32,7 +32,8 @@ const pairing = origin => ({origin, attemptId: 'a'.repeat(64), pairSecret: 'b'.r
 test('test and production archives contain only runtime files and isolated destination domains', async () => {
   const runtime = ['README.md', 'background.js', 'config.js', 'manifest.json', 'monitor.html', 'monitor.js', 'observer.js', 'popup.html', 'popup.js', 'style.css', 'submit.js'];
   for (const [mode, data] of Object.entries(bundles)) {
-    assert.deepEqual(Object.keys(data).sort(), [...runtime].sort());
+    const expected = mode === 'test' ? runtime.filter(name => !['background.js', 'monitor.js', 'popup.html', 'popup.js'].includes(name)).concat(['auto-background.js', 'auto-bridge.js', 'auto-monitor.js']) : runtime;
+    assert.deepEqual(Object.keys(data).sort(), [...expected].sort());
     const destination = mode === 'test' ? TEST : PROD;
     const excluded = mode === 'test' ? PROD : TEST;
     const manifest = JSON.parse(data['manifest.json']);
@@ -45,6 +46,10 @@ test('test and production archives contain only runtime files and isolated desti
     assert.equal(data['observer.js'], await readFile(new URL('./observer.js', import.meta.url), 'utf8'));
   }
   assert.match(JSON.parse(bundles.test['manifest.json']).name, /獨立測試站/);
+  const auto = JSON.parse(bundles.test['manifest.json']);
+  assert.equal(auto.version, '0.2.0'); assert.equal(auto.background.service_worker, 'auto-background.js');
+  assert.deepEqual(auto.content_scripts, [{matches: [TEST + '/*'], js: ['auto-bridge.js'], all_frames: false, run_at: 'document_start', world: 'ISOLATED'}]);
+  assert.equal(auto.externally_connectable, undefined); assert.equal(auto.action.default_popup, undefined);
   for (const [name, source] of Object.entries(bundles.production)) {
     assert.equal(source, await readFile(new URL('./' + name, import.meta.url), 'utf8'));
   }
