@@ -1,1 +1,1 @@
-{"name":"xingzhun-tz-login-helper","private":true,"type":"module","scripts":{"test":"node --test test-helper.mjs test-safari.mjs","build:safari":"node build-safari.mjs"}}
+{"name":"xingzhun-tz-login-helper","private":true,"type":"module","scripts":{"test":"node --test test-*.mjs","build:safari":"node build-safari.mjs"}}
