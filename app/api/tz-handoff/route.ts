@@ -16,6 +16,13 @@ async function handle(request:Request){
    result.headers.append('Set-Cookie',viewerCookie('',0));
    if(!result.headers.get('set-cookie')?.includes('__Host-xz_portal='))result.headers.append('Set-Cookie',portalCookie('',0));
   }
+  const url=new URL(request.url);
+  if(request.method==='POST'&&url.pathname==='/api/tz-handoff'&&url.search==='?mobile=1'&&result.ok){
+   // The server's stored expiry and ownership cookies remain authoritative.
+   // Only the mobile client needs a relative lifetime for its own wall clock.
+   const payload=await result.json();
+   return Response.json({...payload,serverNow:Date.now()},{status:result.status,statusText:result.statusText,headers:result.headers});
+  }
   return result;
  }catch{return Response.json({error:'登入交接服務暫時無法使用，請稍後再試。'},
   {status:503,headers:{'Cache-Control':'private, no-store'}});}

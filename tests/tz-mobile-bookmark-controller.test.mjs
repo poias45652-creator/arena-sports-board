@@ -1,0 +1,305 @@
+// The production controller and the actual generated bookmarklet run together
+// in synthetic windows. No browser, TZ request or CAPTCHA is exercised here.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {webcrypto} from 'node:crypto';
+import {build} from 'esbuild';
+
+const compiled=await build({entryPoints:['app/login/tz-mobile-bookmark-controller.ts'],bundle:true,write:false,platform:'node',format:'esm',target:'node24',logLevel:'silent'});
+const {createTzMobileBookmarkController}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
+const artifact=readFileSync(new URL('../app/login/tz-mobile-bookmark-data.ts',import.meta.url),'utf8');
+const bookmarklet=JSON.parse(artifact.match(/export const PRODUCTION_MOBILE_BOOKMARKLET_URL = (.*);\n$/)[1]);
+const program=decodeURIComponent(bookmarklet.slice('javascript:'.length));
+const APP='https://arena-sports-board.onrender.com',TZ='https://www.tz6868.com';
+const ATTEMPT='a'.repeat(64),SECRET='b'.repeat(64),TOKEN='e30.eyJleHAiOjk5OTk5OTk5OTl9.c2ln';
+const identity=()=>({signedIn:true,username:'fixture-tz',memberId:'tz:42',source:'tz',testOnly:false});
+const flush=async()=>{for(let i=0;i<3;i++)await new Promise(resolve=>setImmediate(resolve));};
+
+class Surface{
+  constructor(errors){this.errors=errors;this.events=new Map();this.attrs=new Map();this.children=[];this.textContent='';this.disabled=false;}
+  addEventListener(type,fn){if(!this.events.has(type))this.events.set(type,new Set());this.events.get(type).add(fn);}
+  removeEventListener(type,fn){this.events.get(type)?.delete(fn);}
+  emit(type,event={}){for(const fn of [...(this.events.get(type)||[])])try{Promise.resolve(fn(event)).catch(error=>this.errors.push(error));}catch(error){this.errors.push(error);}}
+  appendChild(child){child.parent=this;this.children.push(child);return child;}
+  attachShadow(){return this.shadow=new Surface(this.errors);}
+  setAttribute(key,value){this.attrs.set(key,value);}
+  getAttribute(key){return this.attrs.get(key)??null;}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(child=>child!==this);}
+  find(id){return this.id===id?this:this.children.map(child=>child.find(id)).find(Boolean);}
+  set innerHTML(value){throw Error('HTML insertion forbidden');}
+}
+
+function fixture(t,{session={},ttl=180000,onRequest,onComplete,popupBlocked=false,navigationThrows=false,replaceThrows=false,origin=APP,useWindowFetch=false}={}){
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:1800000000000});
+  const errors=[],calls=[],ownerPosts=[],bookmarkPosts=[],states=[],completed=[],cancelled=[],failures=[],navigations=[],replacements=[],opens=[],order=[];
+  const owner=new Surface(errors),popup=new Surface(errors),body=new Surface(errors);
+  Object.assign(owner,{location:{origin,protocol:'https:',pathname:'/login'},crypto:webcrypto,focus(){}});owner.top=owner;
+  Object.assign(popup,{location:{origin:TZ,href:TZ+'/',
+    assign(value){if(navigationThrows)throw Error('synthetic navigation failure');navigations.push(value);},
+    replace(value){if(navigationThrows||replaceThrows)throw Error('synthetic navigation failure');replacements.push(value);}},crypto:webcrypto,closed:false,opener:owner,close(){this.closed=true;}});popup.top=popup;
+  for(const win of [owner,popup]){
+    win.setTimeout=function(fn,delay){if(this!==undefined&&this!==win)throw TypeError('Illegal invocation');return setTimeout(fn,delay);};
+    win.clearTimeout=function(id){if(this!==undefined&&this!==win)throw TypeError('Illegal invocation');return clearTimeout(id);};
+    for(const key of ['localStorage','sessionStorage'])Object.defineProperty(win,key,{get(){throw Error('persistent storage forbidden');}});
+  }
+  owner.open=(...args)=>{order.push('open');opens.push(args);return popupBlocked?null:popup;};
+  popup.postMessage=function(data,target){assert.equal(this,popup);const copy=structuredClone(data);ownerPosts.push({data:copy,target});queueMicrotask(()=>popup.emit('message',{source:owner,origin:APP,data:structuredClone(copy)}));};
+  owner.postMessage=function(data,target){assert.equal(this,owner);const copy=structuredClone(data);bookmarkPosts.push({data:copy,target});queueMicrotask(()=>owner.emit('message',{source:popup,origin:TZ,data:structuredClone(copy)}));};
+  const doc={body,documentElement:body,createElement:()=>new Surface(errors),getElementById:id=>body.find(id)};
+  Object.defineProperty(doc,'cookie',{get(){throw Error('cookie read forbidden');}});
+  let bodyReads=0,ready=false;
+  class XHR{
+    constructor(){this.events=new Map();this.responseType='';}
+    open(){}
+    send(value){this.request=value;}
+    addEventListener(type,fn){this.events.set(type,fn);}
+    removeEventListener(type,fn){if(this.events.get(type)===fn)this.events.delete(type);}
+    finish(value){this.status=200;this.responseURL=TZ+'/api/v2/login';this.responseText=JSON.stringify(value);this.events.get('loadend')?.();}
+  }
+  const originalOpen=XHR.prototype.open;
+  popup.fetch=()=>{throw Error('bookmark must not make HTTP requests');};
+  const fetcher=async(path,options={})=>{
+    calls.push({path,...options});order.push(path);
+    if(onRequest){const response=onRequest(path,options,{setReady:value=>{ready=value;}});if(response!==undefined)return response;}
+    if(path==='/api/tz-handoff'&&options.method==='DELETE')return Response.json({ok:true});
+    if(path==='/api/tz-handoff')return Response.json({status:ready?'ready':'pending'});
+    if(path==='/api/tz-handoff/submit')return Response.json({status:'ready'});
+    if(path==='/api/tz-handoff/complete')return Response.json({signedIn:true,source:'tz',platforms:true});
+    if(path==='/api/tz-handoff/session')return Response.json(identity());
+    throw Error('unexpected request');
+  };
+  const pair={attemptId:ATTEMPT,pairSecret:SECRET,username:'fixture-tz',expiresAt:Date.now()+ttl,...session};
+  owner.fetch=function(...args){if(this!==owner)throw TypeError('Illegal invocation');return fetcher(...args);};
+  const controller=createTzMobileBookmarkController({session:pair,window:owner,...(useWindowFetch?{}:{fetcher}),
+    onState:value=>states.push(structuredClone(value)),
+    onComplete:async value=>{completed.push(structuredClone(value));if(onComplete)await onComplete(value);},
+    onCancel:()=>cancelled.push(true),onError:value=>failures.push(value)});
+  const context=vm.createContext({window:popup,document:doc,location:popup.location,XMLHttpRequest:XHR,URL,Uint8Array,TextDecoder,Date,
+    setTimeout:popup.setTimeout,clearTimeout:popup.clearTimeout});
+  const inject=(data,event={})=>owner.emit('message',{source:popup,origin:TZ,data,...event});
+  function clickBookmark(){assert.equal(vm.runInContext(program,context),undefined);}
+  function login(username='fixture-tz'){
+    const xhr=new XHR();xhr.open('POST',TZ+'/api/v2/login');
+    xhr.send(new Proxy({},{get(){bodyReads++;throw Error('request body read');}}));
+    xhr.finish({code:200,data:{username,token:TOKEN}});return xhr;
+  }
+  t.after(async()=>{controller.dispose();popup.emit('pagehide');await flush();t.mock.timers.reset();assert.deepEqual(errors,[]);});
+  return {controller,pair,owner,popup,body,states,completed,cancelled,failures,calls,ownerPosts,bookmarkPosts,navigations,replacements,opens,order,inject,clickBookmark,login,
+    setReady:value=>{ready=value;},get bodyReads(){return bodyReads;},get originalObserverRestored(){return XHR.prototype.open===originalOpen;}};
+}
+
+async function arm(f){f.controller.start();f.clickBookmark();await flush();assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');}
+
+test('production controller waits for the deliberate start and opens TZ synchronously before requests',async t=>{
+  const f=fixture(t);assert.equal(f.opens.length,0);assert.equal(f.calls.length,0);
+  f.controller.start();f.controller.start();assert.equal(f.order[0],'open');assert.equal(f.opens.length,1);
+  assert.equal(f.opens[0][0],TZ+'/');
+  f.clickBookmark();await flush();
+  assert.deepEqual(f.ownerPosts.filter(post=>post.data.type!=='probe').map(post=>post.data.type),['challenge','start']);
+  const start=f.ownerPosts.at(-1).data;assert.match(start.ownerNonce,/^[a-f0-9]{32}$/);assert.match(start.clientNonce,/^[a-f0-9]{32}$/);
+  assert.deepEqual(start.publicContext,{attemptId:ATTEMPT,username:'fixture-tz',expiresAt:f.pair.expiresAt});
+  assert.ok(f.ownerPosts.every(post=>post.target===TZ));assert.equal(JSON.stringify(f.ownerPosts).includes(SECRET),false);
+  assert.equal(f.opens[0][0].includes(SECRET),false);assert.equal(JSON.stringify(f.states).includes(SECRET),false);
+});
+
+test('actual production bookmarklet submits one normal login and returns only after complete plus real session confirmation',async t=>{
+  let releaseSession,completing=false;
+  const f=fixture(t,{useWindowFetch:true,onRequest(path){
+    if(path.endsWith('/complete'))completing=true;
+    if(path.endsWith('/session')&&completing)return new Promise(resolve=>{releaseSession=resolve;});
+  }});
+  await arm(f);f.login();await flush();
+  const submits=f.calls.filter(call=>call.path.endsWith('/submit'));assert.equal(submits.length,1);
+  assert.deepEqual(JSON.parse(submits[0].body),{attemptId:ATTEMPT,pairSecret:SECRET,token:TOKEN});
+  assert.equal(submits[0].credentials,'omit');assert.equal(f.bodyReads,0);assert.equal(f.originalObserverRestored,true);
+  assert.equal(f.completed.length,0);assert.deepEqual(f.navigations,[]);
+  f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/complete')).length,1);assert.equal(f.calls.at(-1).path,'/api/tz-handoff/session');
+  assert.equal(f.completed.length,0);assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
+  releaseSession(Response.json(identity()));await flush();
+  assert.equal(f.completed.length,1);assert.deepEqual(f.navigations,[]);assert.equal(f.states.at(-1).phase,'done');
+  assert.deepEqual(f.replacements,[APP+'/platforms']);
+  assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
+  assert.ok(f.bookmarkPosts.every(post=>post.target===APP));assert.equal(JSON.stringify(f.ownerPosts).includes(SECRET),false);
+  t.mock.timers.tick(200000);await flush();assert.equal(f.completed.length,1);assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
+});
+
+test('a blocked popup keeps the deliberate start available without submitting or silently opening another destination',async t=>{
+  const f=fixture(t,{popupBlocked:true});f.controller.start();
+  assert.equal(f.opens.length,1);assert.equal(f.opens[0][0],TZ+'/');
+  assert.equal(f.calls.length,0);assert.equal(f.ownerPosts.length,0);assert.equal(f.completed.length,0);
+  assert.equal(f.states.at(-1).phase,'ready');assert.match(f.states.at(-1).message,/彈出式視窗/);
+});
+
+test('a non-production owner origin cannot open TZ, post a secret or make API requests',async t=>{
+  const f=fixture(t,{origin:'https://xingzhun-tz-handoff-test.onrender.com'});f.controller.start();
+  await flush();assert.equal(f.opens.length,0);assert.equal(f.calls.length,0);assert.equal(f.ownerPosts.length,0);
+  assert.equal(f.states.at(-1).phase,'error');assert.equal(f.completed.length,0);
+});
+
+test('table-only completion uses the same real TZ session contract without requiring sports access',async t=>{
+  const f=fixture(t,{onRequest(path){if(path.endsWith('/complete'))return Response.json({signedIn:true,source:'tz',platforms:true,accessMode:'table-only'});}});
+  await arm(f);f.login();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.completed.length,1);assert.equal(f.completed[0].accessMode,'table-only');assert.deepEqual(f.replacements,[APP+'/platforms']);assert.deepEqual(f.navigations,[]);
+});
+
+test('waiting longer than 45 seconds before clicking the bookmark retains the valid three-minute pairing',async t=>{
+  const f=fixture(t);f.controller.start();t.mock.timers.tick(60000);await flush();
+  assert.equal(f.calls.some(call=>call.method==='DELETE'),false);assert.equal(f.failures.length,0);assert.equal(f.states.at(-1).phase,'waiting');
+  f.clickBookmark();await flush();assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');
+  f.login();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.completed.length,1);assert.deepEqual(f.replacements,[APP+'/platforms']);
+});
+
+test('a valid hello starts the 45-second handshake deadline and late replies cannot revive it',async t=>{
+  const f=fixture(t);f.controller.start();t.mock.timers.tick(60000);await flush();
+  const hello={channel:'xingzhun-tz-bookmark',version:1,source:'bookmark',type:'hello',clientNonce:'c'.repeat(32)};
+  f.inject(hello);const challenge=f.ownerPosts.at(-1).data;assert.equal(challenge.type,'challenge');
+  t.mock.timers.tick(44999);await flush();assert.equal(f.calls.some(call=>call.method==='DELETE'),false);
+  t.mock.timers.tick(1);await flush();assert.ok(f.calls.some(call=>call.method==='DELETE'));assert.match(f.failures.at(-1),/連接逾時/);
+  f.inject({...hello,type:'ready',ownerNonce:challenge.ownerNonce});
+  f.inject({...hello,type:'armed',ownerNonce:challenge.ownerNonce,attemptId:ATTEMPT});
+  f.inject({...hello,type:'login',ownerNonce:challenge.ownerNonce,attemptId:ATTEMPT,token:TOKEN});await flush();
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')||call.path.endsWith('/complete')),false);assert.equal(f.completed.length,0);
+});
+
+test('signed_in asks the bookmark to navigate only when the owner cannot replace its saved popup',async t=>{
+  const f=fixture(t,{replaceThrows:true});await arm(f);f.login();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.completed.length,1);assert.deepEqual(f.replacements,[]);assert.deepEqual(f.navigations,[APP+'/platforms']);
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,1);
+});
+
+test('foreign source, wrong origin, nonces and malformed messages cannot advance or submit the attempt',async t=>{
+  const f=fixture(t);f.controller.start();
+  const hello={channel:'xingzhun-tz-bookmark',version:1,source:'bookmark',type:'hello',clientNonce:'c'.repeat(32)};
+  f.inject(hello,{source:{}});f.inject(hello,{origin:'https://other.test'});
+  for(const extra of [{version:2},{source:'owner'},{clientNonce:['c'.repeat(32)]},{unexpected:true},{type:'__proto__'}])f.inject({...hello,...extra});
+  assert.equal(f.ownerPosts.some(post=>post.data.type==='challenge'),false);
+  f.clickBookmark();await flush();
+  const common=f.bookmarkPosts.find(post=>post.data.type==='armed').data;
+  for(const extra of [{ownerNonce:'d'.repeat(32)},{clientNonce:'d'.repeat(32)},{attemptId:'d'.repeat(64)},{unexpected:true}])f.inject({...common,type:'login',token:TOKEN,...extra});
+  f.inject({...common,type:'login',token:TOKEN},{source:{}});f.inject({...common,type:'login',token:TOKEN},{origin:APP});
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);
+});
+
+for(const [name,result,status] of [
+  ['different account',{...identity(),username:'another-tz'},200],
+  ['non-TZ source',{...identity(),source:'ofa'},200],
+  ['malformed member ID',{...identity(),memberId:'tz:not-numeric'},200],
+  ['out-of-range member ID',{...identity(),memberId:'tz:'+'9'.repeat(17)},200],
+  ['test-only identity',{...identity(),testOnly:true},200],
+  ['expired session',{signedIn:false},401],
+  ['disabled access',{signedIn:false},403],
+])test(name+' cannot produce signed_in or a successful callback',async t=>{
+  const f=fixture(t,{onRequest(path){if(path.endsWith('/session'))return Response.json(result,{status});}});
+  await arm(f);f.login();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.completed.length,0);assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);assert.deepEqual(f.navigations,[]);
+  assert.ok(f.failures.length>0||f.states.some(state=>state.phase==='error'));
+});
+
+test('a rejected complete response cannot be replaced by a successful session response',async t=>{
+  const f=fixture(t,{onRequest(path){if(path.endsWith('/complete'))return Response.json({signedIn:false,error:'fixture denied'},{status:403});}});
+  await arm(f);f.login();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.completed.length,0);assert.equal(f.calls.some(call=>call.path.endsWith('/session')),false);assert.deepEqual(f.navigations,[]);
+});
+
+test('cancel during submission discards late ready and login messages without creating a session',async t=>{
+  let release;
+  const f=fixture(t,{onRequest(path){if(path.endsWith('/submit'))return new Promise(resolve=>{release=resolve;});}});
+  await arm(f);f.login();await flush();const login=f.bookmarkPosts.find(post=>post.data.type==='login').data;
+  await f.controller.cancel();release(Response.json({status:'ready'}));f.inject(structuredClone(login));f.setReady(true);
+  t.mock.timers.tick(3000);await flush();
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);assert.equal(f.calls.some(call=>call.path.endsWith('/complete')),false);
+  assert.equal(f.completed.length,0);assert.ok(f.calls.some(call=>call.method==='DELETE'));assert.deepEqual(f.navigations,[]);
+});
+
+test('owner pagehide stops observation and refuses a late login from that popup',async t=>{
+  const f=fixture(t);await arm(f);const armed=f.bookmarkPosts.find(post=>post.data.type==='armed').data;
+  f.owner.emit('pagehide');await flush();f.login();f.inject({...armed,type:'login',token:TOKEN});await flush();
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')),false);assert.ok(f.calls.some(call=>call.method==='DELETE'&&call.keepalive));
+  assert.equal(f.completed.length,0);assert.equal(f.originalObserverRestored,true);
+});
+
+test('normal TZ navigation after token transfer leaves owner verification active',async t=>{
+  const f=fixture(t);await arm(f);f.login();await flush();f.popup.emit('pagehide');f.popup.closed=true;await flush();
+  assert.equal(f.bookmarkPosts.some(post=>post.data.type==='error'&&post.data.code==='page_closed'),false);
+  f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.completed.length,1);assert.equal(f.calls.some(call=>call.method==='DELETE'),false);assert.deepEqual(f.navigations,[]);
+});
+
+test('expired pairing rejects late credentials and never completes',async t=>{
+  const f=fixture(t,{ttl:1000});await arm(f);
+  t.mock.timers.tick(1000);await flush();f.login();await flush();
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')||call.path.endsWith('/complete')),false);assert.equal(f.completed.length,0);
+  assert.ok(f.calls.some(call=>call.method==='DELETE'));
+});
+
+test('navigation callback failure preserves confirmed login and cannot trigger another completion',async t=>{
+  const f=fixture(t,{navigationThrows:true,onComplete:async()=>{throw Error('synthetic navigation failure');}});
+  await arm(f);f.login();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.completed.length,1);assert.equal(f.states.at(-1).phase,'done');
+  t.mock.timers.tick(200000);await flush();assert.equal(f.completed.length,1);
+  assert.equal(f.calls.some(call=>call.method==='DELETE'),false);assert.equal(f.failures.length,1);assert.match(f.failures[0],/登入已確認/);
+  assert.deepEqual(f.navigations,[]);assert.deepEqual(f.replacements,[]);
+});
+
+test('mobile production artifact is parseable, fixed to production and protects copied underscores',()=>{
+  assert.ok(bookmarklet.startsWith('javascript:'));assert.ok(bookmarklet.length<50000);
+  assert.equal(bookmarklet.includes('_'),false);assert.equal(bookmarklet.includes('*'),false);
+  assert.ok(program.includes(APP));assert.equal(program.includes('xingzhun-tz-handoff-test.onrender.com'),false);
+  assert.ok(program.includes('/platforms'));assert.ok(program.includes('/login?mobile=1'));
+  assert.ok(program.includes('星準｜已就緒'));assert.ok(program.includes('safe-area-inset-top'));
+  assert.doesNotThrow(()=>new vm.Script(program));
+});
+
+test('cleared opener binds the captured production owner through probe and preserves complete fields',async t=>{
+  let releaseSession;
+  const completion={signedIn:true,source:'tz',platforms:true,isAdmin:false,accessMode:'view_only'};
+  const f=fixture(t,{replaceThrows:true,onRequest(path){
+    if(path.endsWith('/complete'))return Response.json(completion);
+    if(path.endsWith('/session'))return new Promise(resolve=>{releaseSession=resolve;});
+  }});
+  f.popup.opener=null;f.controller.start();f.clickBookmark();await flush();t.mock.timers.tick(1000);await flush();
+  const probe=f.ownerPosts.find(post=>post.data.type==='probe');assert.ok(probe);
+  assert.deepEqual(Object.keys(probe.data).sort(),['channel','ownerNonce','source','type','version']);
+  assert.equal(probe.target,TZ);assert.equal(JSON.stringify(probe).includes(SECRET),false);
+  assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');
+  assert.equal(f.ownerPosts.find(post=>post.data.type==='challenge').data.ownerNonce,probe.data.ownerNonce);
+  f.login();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.completed.length,0);assert.deepEqual(f.navigations,[]);
+  assert.equal(f.ownerPosts.some(post=>post.data.status==='signed_in'),false);
+  releaseSession(Response.json(identity()));await flush();
+  assert.deepEqual(f.completed,[completion]);assert.deepEqual(f.navigations,[APP+'/platforms']);
+  assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,1);
+  assert.equal(f.opens.length,1);assert.equal(f.bodyReads,0);assert.equal(f.originalObserverRestored,true);
+});
+
+test('owner focus may retry its pending probe but cannot probe after connection, cancellation or disposal',async t=>{
+  const f=fixture(t);f.controller.start();await flush();
+  let count=f.ownerPosts.filter(post=>post.data.type==='probe').length;
+  f.owner.emit('focus');await flush();assert.equal(f.ownerPosts.filter(post=>post.data.type==='probe').length,count+1);
+  f.popup.opener=null;f.clickBookmark();t.mock.timers.tick(1000);await flush();
+  assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');
+  count=f.ownerPosts.filter(post=>post.data.type==='probe').length;
+  f.owner.emit('focus');t.mock.timers.tick(1000);await flush();
+  assert.equal(f.ownerPosts.filter(post=>post.data.type==='probe').length,count);
+  await f.controller.cancel();f.owner.emit('focus');t.mock.timers.tick(1000);await flush();
+  assert.equal(f.ownerPosts.filter(post=>post.data.type==='probe').length,count);
+  f.controller.dispose();f.owner.emit('focus');t.mock.timers.tick(1000);await flush();
+  assert.equal(f.ownerPosts.filter(post=>post.data.type==='probe').length,count);
+});
+
+test('disposing before bookmark execution removes all owner probe retries',async t=>{
+  const f=fixture(t);f.controller.start();await flush();
+  const count=f.ownerPosts.filter(post=>post.data.type==='probe').length;
+  f.controller.dispose(false);f.owner.emit('focus');t.mock.timers.tick(2000);await flush();
+  assert.equal(f.ownerPosts.filter(post=>post.data.type==='probe').length,count);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')||call.path.endsWith('/complete')),false);
+});
+
+test('committed production mobile bookmarklet matches the reviewed Safari-targeted builder',async()=>{
+  const {productionMobileBookmarkletModule}=await import('../tz-login-bookmark/mobile-production-build.mjs');
+  assert.equal(await productionMobileBookmarkletModule(),artifact);
+});

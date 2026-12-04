@@ -38,11 +38,14 @@ const LoginPage = (await import(moduleUrl(replaceImports(
     ...commonImports,
     '@/lib/admin-navigation':navigation,
     '@/lib/login-source':moduleUrl(compile('lib/login-source.ts')),
+    '@/lib/tz-mobile-handoff-clock':moduleUrl(compile('lib/tz-mobile-handoff-clock.ts')),
+    '@/hooks/use-mobile':moduleUrl('export const useIsMobile=()=>globalThis.__tzHandoffUiMobile===true;'),
     'lucide-react':moduleUrl('export const Eye="Eye",EyeOff="EyeOff",Gamepad2="Gamepad2";'),
     './turnstile-widget':moduleUrl('export default "TurnstileWidget";'),
     './tz-browser-login':moduleUrl('export default "TzBrowserLogin";'),
     './tz-handoff':moduleUrl('export default "TzHandoff";'),
     './tz-bookmark':moduleUrl('export default "TzBookmark"; export const BookmarkSetup="BookmarkSetup";'),
+    './tz-mobile-bookmark':moduleUrl('export default "TzMobileBookmark"; export const MobileBookmarkSetup="MobileBookmarkSetup";'),
     './tz-bookmark-controller':moduleUrl('export const PRODUCTION_TZ_BOOKMARK_ORIGIN="https://arena-sports-board.onrender.com";'),
     './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
   },
@@ -96,8 +99,9 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const ATTEMPT='a'.repeat(64),PAIR_SECRET='b'.repeat(64);
 const session=()=>({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,username:'fixture-tz',expiresAt:Date.now()+10_000});
 const callbacks=(overrides={})=>({onComplete:assert.fail,onCancel:assert.fail,onError:assert.fail,...overrides});
-function setup(t,{timers=false,search=''}={}) {
-  const original={fetch:globalThis.fetch,window:globalThis.window,harness:globalThis.__tzHandoffUiHarness};
+function setup(t,{timers=false,search='',mobile=false}={}) {
+  const original={fetch:globalThis.fetch,window:globalThis.window,harness:globalThis.__tzHandoffUiHarness,mobile:globalThis.__tzHandoffUiMobile};
+  globalThis.__tzHandoffUiMobile=mobile;
   const listeners=new Map(),redirects=[],copied=[];
   globalThis.window={
     location:{search,protocol:'https:',origin:'https://site.test',assign:path=>redirects.push(path)},setTimeout,clearTimeout,
@@ -108,6 +112,7 @@ function setup(t,{timers=false,search=''}={}) {
   if(timers)t.mock.timers.enable({apis:['setTimeout','Date'],now:1_700_000_000_000});
   t.after(()=>{
     globalThis.fetch=original.fetch;globalThis.window=original.window;
+    if(original.mobile===undefined)delete globalThis.__tzHandoffUiMobile;else globalThis.__tzHandoffUiMobile=original.mobile;
     if(original.harness===undefined)delete globalThis.__tzHandoffUiHarness;
     else globalThis.__tzHandoffUiHarness=original.harness;
   });
@@ -219,14 +224,14 @@ test('pagehide cancels and back-forward restoration clears the old pairing',asyn
   assert.deepEqual(calls,['DELETE']);assert.equal(message,'登入配對已中斷，請重新開始。');ui.unmount();
 });
 
-async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com'}={}) {
-  const browser=setup(t),calls=[];
+async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',mobile=false,timers=false}={}) {
+  const browser=setup(t,{mobile,timers}),calls=[];
   window.location.origin=origin;window.top=window;
   globalThis.fetch=async(path,options={})=>{
     calls.push({path,...options});
     if(options.method==='POST') {
       if(postHandler)return postHandler(path,options);
-      if(path==='/api/tz-handoff')return Response.json(startResult||{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000});
+      if(path==='/api/tz-handoff'||path==='/api/tz-handoff?mobile=1')return Response.json(startResult||{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000,...(path.endsWith('?mobile=1')?{serverNow:Date.now()}:{})});
       if(path==='/api/tz-browser-login')return Response.json({attemptId:'12345678-1234-4123-8123-123456789abc',viewUrl:'https://relay.example/s/fixture',expiresAt:Date.now()+180_000});
       return Response.json({signedIn:true,source:username==='dvp060'?'ofa':'tz'});
     }
@@ -262,6 +267,77 @@ test('bookmark handoff takes priority over the browser relay but retains the sit
   assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzBrowserLogin'),false);
   await handoff.props.onComplete({signedIn:true,source:'tz',platforms:true});
   assert.deepEqual(page.browser.redirects,['/platforms']);page.ui.unmount();
+});
+
+test('mobile handoff selects the mobile setup and dialog while preserving site CAPTCHA and platform routing',async t=>{
+  const page=await preparedPage(t,{mobile:true,browserEnabled:true});
+  assert.ok(page.tree.some(node=>node.type==='MobileBookmarkSetup'&&node.props.supported===true));
+  assert.equal(page.tree.some(node=>node.type==='BookmarkSetup'),false);
+  assert.equal(page.tree.filter(node=>node.type==='TurnstileWidget').length,1);
+  assert.equal(page.tree.some(node=>node.type==='Input'&&node.props.id==='login-password'),false);
+  assert.equal(page.calls.some(call=>call.path==='/api/tz-login-config'),false);
+  await page.submit();
+  const post=page.calls.find(call=>call.method==='POST');
+  assert.equal(post.path,'/api/tz-handoff?mobile=1');
+  assert.deepEqual(JSON.parse(post.body),{username:'fixture-tz',turnstileToken:'site-captcha-fixture',portal:true});
+  const tree=nodes(page.ui.render()),handoff=tree.find(node=>node.type==='TzMobileBookmark');
+  assert.ok(handoff);assert.equal(handoff.props.session.pairSecret,PAIR_SECRET);
+  assert.equal(tree.some(node=>node.type==='TzBookmark'||node.type==='TzBrowserLogin'),false);
+  await handoff.props.onComplete({signedIn:true,source:'tz',platforms:true});
+  assert.deepEqual(page.browser.redirects,['/platforms']);page.ui.unmount();
+});
+
+test('mobile handoff applies the real server-clock normalization and debits the monotonic request duration',async t=>{
+  let monotonic=100;
+  t.mock.method(performance,'now',()=>monotonic);
+  const page=await preparedPage(t,{mobile:true,timers:true,postHandler(path){
+    assert.equal(path,'/api/tz-handoff?mobile=1');
+    monotonic+=250;
+    const serverNow=Date.now()+60000;
+    return Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow,expiresAt:serverNow+180000});
+  }});
+  await page.submit();
+  const handoff=nodes(page.ui.render()).find(node=>node.type==='TzMobileBookmark');
+  assert.ok(handoff);assert.equal(handoff.props.session.expiresAt,Date.now()+179750);
+  assert.equal(page.calls.some(call=>call.method==='DELETE'),false);page.ui.unmount();
+});
+
+test('a viewport change during mobile pairing cannot switch the active login back to the desktop controller',async t=>{
+  let release;
+  const page=await preparedPage(t,{mobile:true,postHandler:()=>new Promise(resolve=>{release=resolve;})});
+  const pending=page.submit();
+  globalThis.__tzHandoffUiMobile=false;page.ui.render();
+  release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow:Date.now(),expiresAt:Date.now()+180000}));
+  await pending;
+  let tree=nodes(page.ui.render());
+  assert.ok(tree.some(node=>node.type==='TzMobileBookmark'));assert.equal(tree.some(node=>node.type==='TzBookmark'),false);
+  globalThis.__tzHandoffUiMobile=true;tree=nodes(page.ui.render());
+  assert.ok(tree.some(node=>node.type==='TzMobileBookmark'));assert.equal(tree.some(node=>node.type==='TzBookmark'),false);
+  assert.equal(page.calls.filter(call=>call.method==='POST').length,1);page.ui.unmount();
+});
+
+test('mobile pairing without server clock is revoked before opening the mobile login dialog',async t=>{
+  const page=await preparedPage(t,{mobile:true,startResult:{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180000}});
+  await page.submit();
+  const tree=nodes(page.ui.render());
+  assert.equal(tree.some(node=>node.type==='TzMobileBookmark'||node.type==='TzBookmark'),false);
+  assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
+  assert.match(tree.find(node=>node.props?.role==='alert').props.children,/配對資料無效/);page.ui.unmount();
+});
+
+for(const [username,enabled,browserEnabled,endpoint,dialog] of [
+  ['fixture-tz',false,false,'/api/session?portal=1',null],
+  ['fixture-tz',false,true,'/api/tz-browser-login','TzBrowserLogin'],
+  ['dvp060',true,true,'/api/session?portal=1',null],
+  ['aa3344',true,true,'/api/session?portal=1',null],
+])test(`mobile inactive/non-TZ routing remains unchanged: ${username}/${enabled}/${browserEnabled}`,async t=>{
+  const page=await preparedPage(t,{mobile:true,username,enabled,browserEnabled});
+  assert.equal(page.tree.some(node=>node.type==='MobileBookmarkSetup'),false);
+  await page.submit();
+  assert.equal(page.calls.find(call=>call.method==='POST').path,endpoint);
+  const tree=nodes(page.ui.render());
+  assert.equal(tree.some(node=>node.type==='TzHandoff'||node.type==='TzBookmark'||node.type==='TzMobileBookmark'),false);
+  if(dialog)assert.ok(tree.some(node=>node.type===dialog));page.ui.unmount();
 });
 
 for(const [username,enabled,browserEnabled,endpoint,dialog] of [
