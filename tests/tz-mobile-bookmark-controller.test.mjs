@@ -106,6 +106,15 @@ function fixture(t,{session={},ttl=180000,onRequest,onComplete,onState,popupBloc
 
 async function arm(f){f.controller.start();f.clickBookmark();await flush();assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');}
 
+function reservePopup(f){
+  f.popup.location.href='about:blank';f.popup.location.origin=APP;
+  const replace=f.popup.location.replace;
+  f.popup.location.replace=function(value){
+    replace.call(this,value);this.href=value;this.origin=new URL(value).origin;
+  };
+  return f.popup;
+}
+
 function runPreparationBookmark({origin=APP,pathname='/login/mobile',search='',subframe=false}={}){
   const events=[],observer=Object.freeze({attemptId:'existing-attempt'});
   const forbidden=name=>()=>{throw Error('preparation must not access '+name);};
@@ -194,6 +203,91 @@ test('a blocked popup keeps the deliberate start available without submitting or
   assert.equal(f.opens.length,1);assert.equal(f.opens[0][0],TZ+'/');
   assert.equal(f.calls.length,0);assert.equal(f.ownerPosts.length,0);assert.equal(f.completed.length,0);
   assert.equal(f.states.at(-1).phase,'ready');assert.match(f.states.at(-1).message,/彈出式視窗/);
+});
+
+test('a reserved blank popup is adopted without opening another window and completes the real bookmark protocol',async t=>{
+  const f=fixture(t),reserved=reservePopup(f);
+  f.controller.start(reserved);f.controller.start(reserved);
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[TZ+'/']);
+  assert.equal(f.states.at(-1).phase,'waiting');assert.equal(f.calls.length,0);
+  f.clickBookmark();await flush();assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');
+  f.login();await flush();
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/complete')).length,1);
+  assert.equal(f.completed.length,1);assert.deepEqual(f.navigations,[APP+'/platforms']);
+  assert.equal(f.opens.length,0);assert.equal(JSON.stringify(f.replacements).includes(SECRET),false);
+});
+
+test('the reserved popup is bound before navigation can immediately send its first handshake',async t=>{
+  const f=fixture(t),reserved=reservePopup(f);
+  reserved.location.replace=value=>{
+    assert.equal(value,TZ+'/');assert.equal(f.states.at(-1).phase,'waiting');
+    f.inject({channel:'xingzhun-tz-bookmark',version:1,source:'bookmark',type:'hello',clientNonce:'c'.repeat(32)});
+    assert.equal(f.ownerPosts.at(-1).data.type,'challenge');
+    assert.equal(f.ownerPosts.at(-1).target,TZ);
+    f.replacements.push(value);
+  };
+  f.controller.start(reserved);await flush();
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[TZ+'/']);
+  assert.equal(f.ownerPosts.filter(post=>post.data.type==='challenge').length,1);
+  assert.equal(f.calls.length,0);
+});
+
+for(const [name,change] of [
+  ['null',()=>null],
+  ['the owner itself',f=>f.owner],
+  ['a closed popup',f=>{f.popup.closed=true;return f.popup;}],
+  ['a missing opener',f=>{f.popup.opener=null;return f.popup;}],
+  ['another opener',f=>{f.popup.opener={};return f.popup;}],
+  ['an existing TZ page',f=>{f.popup.location.href=TZ+'/';return f.popup;}],
+  ['another owner page',f=>{f.popup.location.href=APP+'/login';return f.popup;}],
+  ['a modified blank URL',f=>{f.popup.location.href='about:blank#other';return f.popup;}],
+  ['an unreadable location',f=>{Object.defineProperty(f.popup,'location',{get(){throw Error('cross-origin location');}});return f.popup;}],
+])test('reserved popup rejects '+name+' without navigation, messages or a replacement window',async t=>{
+  const f=fixture(t);reservePopup(f);const candidate=change(f);
+  f.controller.start(candidate);await flush();t.mock.timers.tick(2000);await flush();
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.deepEqual(f.navigations,[]);
+  assert.equal(f.ownerPosts.length,0);assert.equal(f.calls.length,0);assert.equal(f.completed.length,0);
+  assert.equal(f.states.at(-1).phase,'ready');assert.match(f.states.at(-1).message,/預備的 TZ 分頁/);
+});
+
+test('failed reserved-popup navigation cancels the attempt and never opens a second window',async t=>{
+  const f=fixture(t,{replaceThrows:true}),reserved=reservePopup(f);
+  f.controller.start(reserved);await flush();
+  assert.equal(f.opens.length,0);assert.equal(reserved.closed,true);
+  assert.equal(f.calls.filter(call=>call.method==='DELETE').length,1);
+  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')||call.path.endsWith('/complete')),false);
+  assert.equal(f.completed.length,0);assert.match(f.failures.at(-1),/無法準備書籤登入/);
+  const count=f.calls.length;t.mock.timers.tick(200000);await flush();assert.equal(f.calls.length,count);
+});
+
+test('disposal before adopting a reserved popup leaves it untouched and cannot schedule a later navigation',async t=>{
+  const f=fixture(t),reserved=reservePopup(f);
+  f.controller.dispose(false);f.controller.start(reserved);t.mock.timers.tick(200000);await flush();
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.equal(f.ownerPosts.length,0);
+  assert.equal(f.calls.length,0);assert.equal(reserved.closed,false);
+});
+
+test('synchronous disposal from the starting state prevents reserved-popup navigation and new timers',async t=>{
+  let f;f=fixture(t,{onState:state=>{if(state.phase==='waiting')f.controller.dispose(false);}});
+  const reserved=reservePopup(f);f.controller.start(reserved);await flush();
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.equal(f.ownerPosts.length,0);
+  assert.equal(f.owner.events.get('message')?.size||0,0);
+  t.mock.timers.tick(200000);await flush();assert.equal(f.calls.length,0);
+});
+
+test('a reserved popup closing during start cancels before navigation',async t=>{
+  let f;f=fixture(t,{onState:state=>{if(state.phase==='waiting')f.popup.closed=true;}});
+  const reserved=reservePopup(f);f.controller.start(reserved);await flush();
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.equal(f.ownerPosts.length,0);
+  assert.equal(f.calls.filter(call=>call.method==='DELETE').length,1);assert.match(f.failures.at(-1),/分頁已關閉/);
+});
+
+test('expiry before adoption revokes the attempt without navigating the reserved popup',async t=>{
+  const f=fixture(t,{ttl:1000}),reserved=reservePopup(f);
+  t.mock.timers.tick(1000);await flush();f.controller.start(reserved);await flush();
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.equal(f.ownerPosts.length,0);
+  assert.equal(f.calls.filter(call=>call.method==='DELETE').length,1);assert.equal(f.completed.length,0);
 });
 
 test('a non-production owner origin cannot open TZ, post a secret or make API requests',async t=>{

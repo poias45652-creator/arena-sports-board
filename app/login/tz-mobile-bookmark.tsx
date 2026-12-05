@@ -49,7 +49,7 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
       <li>點「複製書籤程式碼」。</li>
       <li>在 Safari 選單選「加入書籤」，名稱填「星準正式登入（手機版）」。</li>
       <li>開啟書籤清單 → 編輯該書籤，將「網址」全部刪掉，貼上程式碼並儲存。</li>
-      <li>留在本頁，從書籤清單點一次「星準正式登入（手機版）」。看到「正式書籤已確認」後，再準備登入。</li>
+      <li>留在本頁，從書籤清單點一次「星準正式登入（手機版）」。看到「正式書籤已確認」後，即可按「前往 TZ 登入」。同一個 Safari 之後會記住設定。</li>
     </ol>
     {manualOpen&&<div className="space-y-2">
       <label className="block space-y-2 text-xs leading-5">完整書籤網址（開頭為 javascript:）
@@ -63,9 +63,10 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
   </section>;
 }
 
-type Props={inline?:boolean;session:TzHandoffSession;onComplete:(result:LoginResult)=>Promise<void>;onCancel:()=>void;onError:(message:string)=>void};
-export default function TzMobileBookmark({session,onComplete,onCancel,onError,inline=false}:Props){
+type Props={inline?:boolean;preopenedPopup?:Window|null;session:TzHandoffSession;onComplete:(result:LoginResult)=>Promise<void>;onCancel:()=>void;onError:(message:string)=>void};
+export default function TzMobileBookmark({session,onComplete,onCancel,onError,inline=false,preopenedPopup=null}:Props){
   const [state,setState]=useState<BookmarkState>({phase:'ready',message:'正式書籤已確認，請在這個 Safari 分頁按下方按鈕開啟 TZ。'});
+  const [launchPending,setLaunchPending]=useState(!!preopenedPopup);
   const callbacks=useRef({onComplete,onCancel,onError});callbacks.current={onComplete,onCancel,onError};
   const current=useRef<ReturnType<typeof createTzMobileBookmarkController>|null>(null);
   const cleanupTimer=useRef<number|null>(null);
@@ -79,7 +80,13 @@ export default function TzMobileBookmark({session,onComplete,onCancel,onError,in
       onError:message=>{if(!disposed)callbacks.current.onError(message);},
     });
     current.current=controller;
+    setLaunchPending(!!preopenedPopup);
+    // Defer until the committed mount so StrictMode cannot navigate the reserved tab twice.
+    const launchTimer=preopenedPopup?window.setTimeout(()=>{
+      if(!disposed){controller.start(preopenedPopup);setLaunchPending(false);}
+    },0):null;
     return()=>{
+      if(launchTimer!==null)window.clearTimeout(launchTimer);
       disposed=true;current.current=null;
       // A StrictMode effect restart invalidates immediately without revoking
       // the shared attempt unless the component really unmounts.
@@ -87,7 +94,7 @@ export default function TzMobileBookmark({session,onComplete,onCancel,onError,in
         void fetch('/api/tz-handoff',{method:'DELETE',headers:{'X-TZ-Login-Attempt':session.attemptId},cache:'no-store',redirect:'error',keepalive:true,signal:AbortSignal.timeout(10000)}).catch(()=>{});
       },0);
     };
-  },[session.attemptId,session.expiresAt]);
+  },[session.attemptId,session.expiresAt,preopenedPopup]);
   const cancellable=['ready','waiting','submitting','error'].includes(state.phase);
   const close=()=>{if(cancellable)void current.current?.cancel();};
   const content=<>
@@ -97,12 +104,12 @@ export default function TzMobileBookmark({session,onComplete,onCancel,onError,in
         <Button type="button" variant="outline" disabled={!cancellable} onClick={close} className="min-h-11 shrink-0 border-[#b89350]/60 bg-transparent text-slate-100 hover:bg-white/10">取消</Button>
       </div>
       <ol className="list-outside list-decimal space-y-3 pl-5 text-sm leading-6 text-slate-300">
-        <li>按下方按鈕開啟 TZ，保留這個 Safari 的星準分頁。開啟後不要切換到其他瀏覽器。</li>
+        <li>TZ 會自動開啟，請保留這個 Safari 的星準分頁。開啟後不要切換到其他瀏覽器。</li>
         <li>在剛開啟的 TZ 分頁，打開 Safari 書籤，點「星準正式登入（手機版）」。</li>
         <li>等右上方小按鈕顯示「星準｜已就緒」，再完成人機驗證與登入。</li>
       </ol>
-      {state.phase==='ready'&&<Button type="button" onClick={()=>current.current?.start()} className="min-h-11 w-full bg-[#d7ad59] text-base font-semibold text-slate-950 hover:bg-[#edc77d]">開啟 TZ 並登入</Button>}
-      <p role="status" aria-live="polite" className="rounded-lg border border-[#b89350]/30 p-3 text-sm leading-6 text-[#f4d58f]">{state.message}</p>
+      {state.phase==='ready'&&!launchPending&&<Button type="button" onClick={()=>current.current?.start()} className="min-h-11 w-full bg-[#d7ad59] text-base font-semibold text-slate-950 hover:bg-[#edc77d]">開啟 TZ 並登入</Button>}
+      <p role="status" aria-live="polite" className="rounded-lg border border-[#b89350]/30 p-3 text-sm leading-6 text-[#f4d58f]">{launchPending?'正在自動開啟 TZ…':state.message}</p>
       <p className="text-xs leading-5 text-slate-400">本次連線三分鐘內有效。若 TZ 已登入，請先登出 TZ，再重新開始。完成後會返回星準；若沒有自動切換，請回這個分頁確認。</p>
   </>;
   if(inline)return <section aria-label="手機書籤登入進度" className="space-y-5">{content}</section>;
