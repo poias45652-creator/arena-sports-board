@@ -7,6 +7,11 @@ type StorageWindow=Pick<Window,'sessionStorage'>;
 type BookmarkSetupWindow=Pick<Window,'top'|'location'|'navigator'|'matchMedia'|'localStorage'>;
 const validAccount=(value:unknown):value is string=>typeof value==='string'&&!!value.trim()&&value.length<=128&&!/[\x00-\x1f\x7f]/.test(value);
 
+export function isAppleMobileDevice(win:Pick<Window,'navigator'>){
+ const {userAgent,maxTouchPoints}=win.navigator;
+ return /iPhone|iPad|iPod/i.test(userAgent)||(/Macintosh/i.test(userAgent)&&maxTouchPoints>1);
+}
+
 export function isMobileLoginDevice(win:Pick<Window,'innerWidth'|'navigator'>){
  const {userAgent,maxTouchPoints}=win.navigator;
  return win.innerWidth<768||/iPhone|iPad|iPod/i.test(userAgent)||(/Macintosh/i.test(userAgent)&&maxTouchPoints>1);
@@ -64,6 +69,11 @@ export function mobileLoginHref(query:URLSearchParams){
  }
  const search=retained.toString();
  return '/login?'+search;
+}
+
+/** Direct user-initiated Safari app link; the host app can still reject external navigation. */
+export function mobileSafariLoginHref(query:URLSearchParams){
+ return 'x-safari-'+MOBILE_BOOKMARK_OWNER_ORIGIN+mobileLoginHref(query);
 }
 
 /** The account field is a short-lived convenience in this tab, never authentication. */

@@ -111,7 +111,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const ATTEMPT='a'.repeat(64),PAIR_SECRET='b'.repeat(64);
 const session=()=>({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,username:'fixture-tz',expiresAt:Date.now()+10_000});
 const callbacks=(overrides={})=>({onComplete:assert.fail,onCancel:assert.fail,onError:assert.fail,...overrides});
-function setup(t,{timers=false,search='',mobile=false,standalone=false,displayStandalone=false}={}) {
+function setup(t,{timers=false,search='',mobile=false,standalone=false,displayStandalone=false,userAgent='fixture',maxTouchPoints=0}={}) {
   const original={fetch:globalThis.fetch,window:globalThis.window,navigator:Object.getOwnPropertyDescriptor(globalThis,'navigator'),harness:globalThis.__tzHandoffUiHarness,mobile:globalThis.__tzHandoffUiMobile};
   globalThis.__tzHandoffUiMobile=mobile;
   const listeners=new Map(),redirects=[],copied=[],storage=new Map(),preferences=new Map(),popups=[],openings=[],timeline=[];
@@ -130,7 +130,7 @@ function setup(t,{timers=false,search='',mobile=false,standalone=false,displaySt
         close(){this.closeCount++;this.closed=true;},focus(){}};
       popups.push(popup);return popup;
     },
-    navigator:{userAgent:'fixture',maxTouchPoints:0,standalone,clipboard:{writeText:async value=>{copied.push(value);}}},
+    navigator:{userAgent,maxTouchPoints,standalone,clipboard:{writeText:async value=>{copied.push(value);}}},
     addEventListener(type,fn) { if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn); },
     removeEventListener(type,fn) { listeners.get(type)?.delete(fn); },
   };
@@ -251,8 +251,8 @@ test('pagehide cancels and back-forward restoration clears the old pairing',asyn
   assert.deepEqual(calls,['DELETE']);assert.equal(message,'登入配對已中斷，請重新開始。');ui.unmount();
 });
 
-async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',mobile=false,mobileEntry=false,search='',timers=false,completeCaptcha=true,confirmReady=true,prefill,localPrefill,storageUnavailable=false,localStorageUnavailable=false,subframe=false,standalone=false,displayStandalone=false}={}) {
-  const browser=setup(t,{mobile,timers,search,standalone,displayStandalone}),calls=[];
+async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',mobile=false,mobileEntry=false,search='',timers=false,completeCaptcha=true,confirmReady=true,prefill,localPrefill,storageUnavailable=false,localStorageUnavailable=false,subframe=false,standalone=false,displayStandalone=false,userAgent='fixture',maxTouchPoints=0}={}) {
+  const browser=setup(t,{mobile,timers,search,standalone,displayStandalone,userAgent,maxTouchPoints}),calls=[];
   window.location.origin=origin;window.location.pathname=mobileEntry?'/login/mobile':'/login';window.location.href=origin+window.location.pathname+search;window.top=subframe?{}:window;
   if(prefill)for(const [key,value] of Object.entries(prefill))browser.storage.set(key,value);
   if(localPrefill)for(const [key,value] of Object.entries(localPrefill))browser.preferences.set(key,value);
@@ -431,21 +431,68 @@ test('the existing mobile=1 link starts inline on the original login even with a
   assert.equal(handoff.props.inline,true);assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
 });
 
+const IPHONE_USER_AGENT='Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+const content=value=>Array.isArray(value)?value.map(content).join(''):typeof value==='string'?value:value&&typeof value==='object'?content(value.props?.children):'';
+const safariLink=tree=>tree.find(node=>node.type==='a'&&node.props.href?.startsWith('x-safari-https:'));
+
 for(const [key,value] of [
   ['portal','1'],['basketball','league=KBL&view=analysis'],
-  ['football','/?league=FOOTBALL&competition=hkg.1'],
-])test(`the Safari link preserves the requested ${key} destination without credentials or another mobile page`,async t=>{
-  const search='?'+new URLSearchParams({[key]:value,username:'do-not-copy',password:'do-not-copy',token:'do-not-copy'});
-  const page=await preparedPage(t,{mobile:true,search,completeCaptcha:false,confirmReady:false});
-  await page.tree.find(node=>node.type==='Button'&&node.props.children==='複製正式登入連結').props.onClick();
-  assert.equal(page.browser.copied.length,1);
-  const destination=new URL(page.browser.copied[0]);
-  assert.equal(destination.origin,'https://arena-sports-board.onrender.com');
+  ['football','/?league=FOOTBALL&competition=hkg.1'],['admin','/admin/accounts'],
+])test(`the direct Safari button preserves the requested ${key} destination without copying or creating a login`,async t=>{
+  const search='?'+new URLSearchParams({[key]:value,username:'do-not-copy',password:'do-not-copy',token:'do-not-copy',pairSecret:'do-not-copy'});
+  const page=await preparedPage(t,{mobile:true,userAgent:IPHONE_USER_AGENT,maxTouchPoints:5,search,completeCaptcha:false,confirmReady:false});
+  const link=safariLink(page.tree);assert.ok(link,'An Apple mobile device has a real external Safari link');
+  assert.match(content(link),/用 Safari 開啟星準/);
+  assert.equal(link.props.target,undefined,'Use the original user click rather than a second popup');
+  let prevented=false;link.props.onClick?.({preventDefault(){prevented=true;}});
+  assert.equal(prevented,false,'The native external-scheme navigation must remain intact');
+  const destination=new URL(link.props.href);
+  assert.equal(destination.protocol,'x-safari-https:');assert.equal(destination.hostname,'arena-sports-board.onrender.com');
   assert.equal(destination.pathname,'/login');assert.equal(destination.searchParams.get('mobile'),'1');
   assert.equal(destination.searchParams.get(key),value);
-  for(const secret of ['username','password','token'])assert.equal(destination.searchParams.has(secret),false);
-  assert.deepEqual(page.browser.redirects,[]);
-  assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
+  for(const secret of ['username','password','token','pairSecret'])assert.equal(destination.searchParams.has(secret),false);
+  assert.deepEqual(page.browser.copied,[]);assert.deepEqual(page.browser.openings,[]);assert.deepEqual(page.browser.redirects,[]);
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  assert.equal(content(page.ui.render()).includes('已開啟 Safari'),false,'Requesting an external app is not proof it opened');
+  assert.equal(content(page.ui.render()).includes('複製正式登入連結'),false);
+  page.ui.unmount();
+});
+
+for(const context of [
+  {mobile:true,mobileEntry:true,userAgent:IPHONE_USER_AGENT,maxTouchPoints:5},
+  {mobile:false,userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)',maxTouchPoints:5},
+])test(`dedicated entry and desktop-mode iPad retain the direct Safari button: ${JSON.stringify(context)}`,async t=>{
+  const page=await preparedPage(t,{...context,completeCaptcha:false,confirmReady:false});
+  const link=safariLink(page.tree);assert.ok(link);
+  assert.equal(link.props.href,'x-safari-https://arena-sports-board.onrender.com/login?mobile=1');
+  assert.equal(content(page.tree).includes('複製手機登入連結'),false);
+  assert.deepEqual(page.browser.copied,[]);assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  page.ui.unmount();
+});
+
+test('Android mobile uses the ordinary official page link and desktop has no Safari jump entry',async t=>{
+  const android=await preparedPage(t,{mobile:true,userAgent:'Mozilla/5.0 (Linux; Android 15)',maxTouchPoints:5,completeCaptcha:false,confirmReady:false});
+  assert.equal(safariLink(android.tree),undefined);
+  const link=android.tree.find(node=>node.type==='a'&&content(node).includes('開啟手機登入頁'));
+  assert.equal(link?.props.href,'https://arena-sports-board.onrender.com/login?mobile=1');
+  assert.deepEqual(android.browser.copied,[]);assert.equal(android.calls.some(call=>call.method==='POST'),false);android.ui.unmount();
+  const desktop=await preparedPage(t,{userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)',maxTouchPoints:0});
+  assert.equal(safariLink(desktop.tree),undefined);
+  assert.equal(content(desktop.tree).includes('開啟手機登入頁'),false);
+  assert.equal(content(desktop.tree).includes('用 Safari 開啟星準'),false);
+  desktop.ui.unmount();
+});
+
+for(const mobileEntry of [false,true])test(`the Safari jump is hidden while a mobile pairing is pending or active: mobileEntry=${mobileEntry}`,async t=>{
+  let release;
+  const page=await preparedPage(t,{mobile:true,mobileEntry,userAgent:IPHONE_USER_AGENT,maxTouchPoints:5,postHandler:()=>new Promise(resolve=>{release=resolve;})});
+  assert.ok(safariLink(page.tree));
+  const pending=page.submit();
+  assert.equal(safariLink(nodes(page.ui.render())),undefined,'Do not offer browser switching during pair creation');
+  release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow:Date.now(),expiresAt:Date.now()+180000}));await pending;
+  const tree=nodes(page.ui.render());assert.ok(tree.some(node=>node.type==='TzMobileBookmark'));
+  assert.equal(safariLink(tree),undefined,'Do not split the active pairing across browsers');
+  assert.deepEqual(page.browser.copied,[]);page.ui.unmount();
 });
 
 test('blocked sessionStorage does not prevent preparing and pairing on the original mobile login',async t=>{
