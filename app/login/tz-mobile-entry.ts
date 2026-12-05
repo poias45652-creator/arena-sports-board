@@ -18,8 +18,8 @@ export function isStandaloneMobileLogin(win:Pick<Window,'navigator'|'matchMedia'
 /** Recognizes the installed bookmark version only, never a login or a browser identity. */
 export function acceptsMobileBookmarkCheck(win:Pick<Window,'top'|'location'|'navigator'|'matchMedia'>,detail:unknown){
  if(win!==win.top||win.location.origin!==MOBILE_BOOKMARK_OWNER_ORIGIN||isStandaloneMobileLogin(win))return false;
- const {pathname,search}=win.location;
- if(pathname!=='/login/mobile'&&!(pathname==='/login'&&new URLSearchParams(search).get('mobile')==='1'))return false;
+ const {pathname}=win.location;
+ if(pathname!=='/login/mobile'&&pathname!=='/login')return false;
  if(!detail||typeof detail!=='object'||Array.isArray(detail))return false;
  const keys=Reflect.ownKeys(detail);
  return keys.length===1&&keys[0]==='version'&&(detail as {version:unknown}).version===MOBILE_BOOKMARK_VERSION;
@@ -27,13 +27,13 @@ export function acceptsMobileBookmarkCheck(win:Pick<Window,'top'|'location'|'nav
 
 /** Keep only existing destination options; never carry an account or credential in the URL. */
 export function mobileLoginHref(query:URLSearchParams){
- const retained=new URLSearchParams();
+ const retained=new URLSearchParams({mobile:'1'});
  for(const key of ['portal','basketball','football','admin']){
   const value=query.get(key);
   if(value!==null)retained.set(key,value);
  }
  const search=retained.toString();
- return '/login/mobile'+(search?'?'+search:'');
+ return '/login?'+search;
 }
 
 /** The account field is a short-lived convenience in this tab, never authentication. */

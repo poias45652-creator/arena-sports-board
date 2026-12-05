@@ -32,10 +32,11 @@ test('both route wrappers mount the shared login screen and only the mobile rout
 test('mobile destination retains existing routing only, excluding account and credentials from URLs',()=>{
   const params=new URLSearchParams({portal:'1',basketball:'league=KBL&view=analysis',football:'/?league=FOOTBALL&competition=hkg.1',admin:'/admin/accounts',mobile:'1',reason:'tz-expired',username:'fixture-account',password:'private',pairSecret:'secret',token:'secret'});
   const destination=new URL(mobileLoginHref(params),'https://arena-sports-board.onrender.com');
-  assert.equal(destination.pathname,'/login/mobile');
-  assert.deepEqual([...destination.searchParams.keys()],['portal','basketball','football','admin']);
+  assert.equal(destination.pathname,'/login');
+  assert.equal(destination.searchParams.get('mobile'),'1');
+  assert.deepEqual([...destination.searchParams.keys()].sort(),['admin','basketball','football','mobile','portal']);
   for(const key of ['portal','basketball','football','admin'])assert.equal(destination.searchParams.get(key),params.get(key));
-  assert.equal(mobileLoginHref(new URLSearchParams()),'/login/mobile');
+  assert.equal(mobileLoginHref(new URLSearchParams()),'/login?mobile=1');
 });
 
 test('account transfer is one-use and expires without retaining authentication data',()=>{
@@ -85,7 +86,7 @@ function bookmarkWindow(path='/login/mobile'){
 }
 
 test('current formal bookmark checks are accepted only on the two supported login routes',()=>{
-  for(const path of ['/login/mobile','/login/mobile?portal=1','/login?mobile=1','/login?mobile=1&portal=1']){
+  for(const path of ['/login','/login?portal=1','/login?mobile=0','/login?mobile=1','/login?mobile=1&portal=1','/login/mobile','/login/mobile?portal=1']){
     const win=bookmarkWindow(path);
     // The check only confirms setup. It must not inspect authentication or storage.
     for(const key of ['sessionStorage','localStorage','fetch'])Object.defineProperty(win,key,{get(){throw Error('not a login operation');}});
@@ -107,7 +108,7 @@ test('foreign origins, subframes and unrelated routes cannot confirm the bookmar
     'https://www.tz6868.com/login?mobile=1',
     'https://arena-sports-board.onrender.com.evil.test/login/mobile',
     'http://arena-sports-board.onrender.com/login/mobile',
-    '/login','/login?mobile=0','/login?mobile=true','/login/mobile-other','/platforms',
+    '/login-other','/login/mobile-other','/platforms',
   ])assert.equal(acceptsMobileBookmarkCheck(bookmarkWindow(path),{version:MOBILE_BOOKMARK_VERSION}),false,path);
   const frame=bookmarkWindow();frame.top={};
   assert.equal(acceptsMobileBookmarkCheck(frame,{version:MOBILE_BOOKMARK_VERSION}),false);

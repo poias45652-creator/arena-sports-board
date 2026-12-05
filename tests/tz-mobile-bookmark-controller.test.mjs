@@ -125,7 +125,7 @@ function runPreparationBookmark({origin=APP,pathname='/login/mobile',search='',s
 }
 
 test('the actual saved bookmark on a production login page dispatches only its current version',()=>{
-  for(const [pathname,search] of [['/login/mobile',''],['/login/mobile','?portal=1'],['/login','?mobile=1']]){
+  for(const [pathname,search] of [['/login',''],['/login','?portal=1'],['/login','?mobile=0'],['/login','?mobile=1'],['/login/mobile',''],['/login/mobile','?portal=1']]){
     assert.deepEqual(runPreparationBookmark({pathname,search}),[{type:MOBILE_BOOKMARK_CHECK_EVENT,detail:{version:MOBILE_BOOKMARK_VERSION}}]);
   }
 });
@@ -134,7 +134,7 @@ test('the actual preparation bookmark ignores foreign origins, non-login routes 
   for(const options of [
     {origin:'https://xingzhun-tz-handoff-test.onrender.com'},
     {origin:'https://evil.test'},
-    {pathname:'/login',search:''},{pathname:'/login',search:'?mobile=0'},
+    {pathname:'/login-other'},
     {pathname:'/login/mobile/extra'},{pathname:'/platforms'},
     {subframe:true},{origin:TZ,subframe:true},
   ])assert.deepEqual(runPreparationBookmark(options),[]);
@@ -157,6 +157,8 @@ test('production controller waits for the deliberate start and opens TZ synchron
   const f=fixture(t);assert.equal(f.opens.length,0);assert.equal(f.calls.length,0);
   f.controller.start();f.controller.start();assert.equal(f.order[0],'open');assert.equal(f.opens.length,1);
   assert.equal(f.opens[0][0],TZ+'/');
+  assert.ok(f.states.some(state=>state.message.includes('星準正式登入（手機版）')));
+  assert.equal(f.states.some(state=>state.message.includes('星準登入（手機版）')),false);
   f.clickBookmark();await flush();
   assert.deepEqual(f.ownerPosts.filter(post=>post.data.type!=='probe').map(post=>post.data.type),['challenge','start']);
   const start=f.ownerPosts.at(-1).data;assert.match(start.ownerNonce,/^[a-f0-9]{32}$/);assert.match(start.clientNonce,/^[a-f0-9]{32}$/);
