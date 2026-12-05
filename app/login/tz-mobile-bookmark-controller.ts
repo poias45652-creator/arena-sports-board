@@ -242,17 +242,29 @@ export function createTzMobileBookmarkController(options:Options){
     update('submitting','正在由星準核實本次 TZ 登入…');
     void submitToken(target,token,version);token=undefined;
   }
-  function start(){
+  function start(preopenedPopup?:Window){
     if(!supported||!validSession||!live()||phase!=='ready')return;
     if(session.expiresAt<=now()){void cancel('登入連線已逾時，請重新開始。');return;}
     let popup:Window|null=null;
-    try{popup=win.open(TZ_LOGIN,'_blank');}catch{}
+    if(preopenedPopup!==undefined){
+      // Only adopt the blank window reserved by the owner's original click.
+      // Never repurpose another tab or accept an already-navigated TZ window.
+      try{
+        if(preopenedPopup&&preopenedPopup!==win&&!preopenedPopup.closed&&preopenedPopup.opener===win&&preopenedPopup.location.href==='about:blank')popup=preopenedPopup;
+      }catch{}
+      if(!popup){update('ready','預備的 TZ 分頁已關閉或變更，請按下方按鈕重新開啟。');return;}
+    }else{
+      try{popup=win.open(TZ_LOGIN,'_blank');}catch{}
+    }
     if(!popup){update('ready','Safari 未開啟 TZ，請用 Safari 開啟星準並允許彈出式視窗後再試。');return;}
     try{
       const ownerNonce=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
       const target:Job={popup,ownerNonce,clientNonce:'',stage:'hello',tokenAccepted:false};job=target;const version=++generation;
       update('waiting','請在新開的 TZ 分頁點「星準正式登入（手機版）」書籤。');
+      if(!live(version)||job!==target)return;
       pollTimer=later(()=>void poll(version),2000);watchPopup(target,version);
+      // Bind the window and start listening before its first TZ page can run.
+      if(preopenedPopup!==undefined&&live(version)&&job===target)popup.location.replace(TZ_LOGIN);
     }catch{try{popup.close();}catch{}void cancel('無法準備書籤登入，請重新開始登入。');}
   }
   function onPageHide(){

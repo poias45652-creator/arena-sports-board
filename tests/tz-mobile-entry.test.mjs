@@ -10,7 +10,7 @@ const compile=path=>ts.transpileModule(readFileSync(new URL('../'+path,import.me
   compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
 }).outputText;
 const bundled=await build({entryPoints:['app/login/tz-mobile-entry.ts'],bundle:true,write:false,platform:'node',format:'esm',target:'node24',logLevel:'silent'});
-const {mobileLoginHref,isMobileLoginDevice,rememberMobileLoginUsername,takeMobileLoginUsername,isStandaloneMobileLogin,acceptsMobileBookmarkCheck}=await import(moduleUrl(bundled.outputFiles[0].text));
+const {mobileLoginHref,isMobileLoginDevice,rememberMobileLoginUsername,takeMobileLoginUsername,isStandaloneMobileLogin,acceptsMobileBookmarkCheck,readMobileBookmarkSetup,rememberMobileBookmarkSetup,forgetMobileBookmarkSetup}=await import(moduleUrl(bundled.outputFiles[0].text));
 const NOW=1_700_000_000_000;
 function storageWindow(){
   const data=new Map();
@@ -123,5 +123,83 @@ test('Safari home-screen mode cannot confirm a bookmark through either standalon
     else win.matchMedia=query=>({matches:query==='(display-mode: standalone)'});
     assert.equal(isStandaloneMobileLogin(win),true,signal);
     assert.equal(acceptsMobileBookmarkCheck(win,{version:MOBILE_BOOKMARK_VERSION}),false,signal);
+  }
+});
+
+function setupStorageWindow(path='/login/mobile'){
+  const win=bookmarkWindow(path),data=new Map();
+  win.localStorage={getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)};
+  for(const key of ['sessionStorage','fetch','open'])Object.defineProperty(win,key,{get(){throw Error('Setup memory must not use account, network or popup operations');}});
+  return {win,data};
+}
+
+test('the setup preference remembers only the current bookmark version across visits and can be forgotten',()=>{
+  for(const path of ['/login','/login?mobile=1','/login/mobile']){
+    const {win,data}=setupStorageWindow(path);
+    data.set('unrelated-preference','preserve');
+    assert.equal(readMobileBookmarkSetup(win),false);
+    assert.equal(rememberMobileBookmarkSetup(win,{version:MOBILE_BOOKMARK_VERSION}),true);
+    assert.equal(data.size,2);
+    assert.deepEqual([...data.values()],['preserve',MOBILE_BOOKMARK_VERSION]);
+    assert.equal(readMobileBookmarkSetup(win),true);
+    assert.equal(readMobileBookmarkSetup(win),true,'Reading must not consume the preference');
+    const nextVisit=bookmarkWindow(path);nextVisit.localStorage=win.localStorage;
+    assert.equal(readMobileBookmarkSetup(nextVisit),true);
+    assert.equal(forgetMobileBookmarkSetup(nextVisit),true);
+    assert.equal(readMobileBookmarkSetup(win),false);
+    assert.deepEqual([...data],[['unrelated-preference','preserve']]);
+  }
+});
+
+test('stale, malformed and future-version setup preferences are discarded rather than accepted',()=>{
+  const {win,data}=setupStorageWindow();
+  assert.equal(rememberMobileBookmarkSetup(win,{version:MOBILE_BOOKMARK_VERSION}),true);
+  const key=[...data.keys()][0];
+  for(const value of ['', 'true', '2026-12-04.1', '2999-01-01.1', MOBILE_BOOKMARK_VERSION+' ', JSON.stringify({version:MOBILE_BOOKMARK_VERSION}), JSON.stringify({version:MOBILE_BOOKMARK_VERSION,token:'unexpected'})]){
+    data.set(key,value);
+    assert.equal(readMobileBookmarkSetup(win),false,value);
+    assert.equal(data.size,0,'Invalid preference must not linger');
+  }
+});
+
+test('malformed or old check events cannot write or erase a remembered current version',()=>{
+  const {win,data}=setupStorageWindow();
+  assert.equal(rememberMobileBookmarkSetup(win,{version:MOBILE_BOOKMARK_VERSION}),true);
+  const before=[...data];
+  for(const detail of [null,undefined,[],{},'true',{version:'old'},{version:MOBILE_BOOKMARK_VERSION,token:'unexpected'},{version:MOBILE_BOOKMARK_VERSION,ready:true},Object.create({version:MOBILE_BOOKMARK_VERSION})]){
+    assert.equal(rememberMobileBookmarkSetup(win,detail),false);
+    assert.deepEqual([...data],before);
+  }
+});
+
+test('setup memory does not even touch storage outside the supported top-level browser login',()=>{
+  const windows=[
+    ...['https://xingzhun-tz-handoff-test.onrender.com/login/mobile','https://www.tz6868.com/login','https://arena-sports-board.onrender.com.evil.test/login','http://arena-sports-board.onrender.com/login','/platforms','/login/mobile-other'].map(bookmarkWindow),
+    Object.assign(bookmarkWindow(),{top:{}}),
+    Object.assign(bookmarkWindow(),{navigator:{standalone:true}}),
+    Object.assign(bookmarkWindow(),{matchMedia:query=>({matches:query==='(display-mode: standalone)'})}),
+  ];
+  for(const win of windows){
+    let touches=0;
+    Object.defineProperty(win,'localStorage',{get(){touches++;throw Error('Blocked surface');}});
+    assert.equal(readMobileBookmarkSetup(win),false);
+    assert.equal(rememberMobileBookmarkSetup(win,{version:MOBILE_BOOKMARK_VERSION}),false);
+    assert.equal(forgetMobileBookmarkSetup(win),false);
+    assert.equal(touches,0);
+  }
+});
+
+test('storage denial or failures never prevent using the current page setup check',()=>{
+  const getterDenied=bookmarkWindow();
+  Object.defineProperty(getterDenied,'localStorage',{get(){throw Error('denied');}});
+  const methodDenied=bookmarkWindow();
+  methodDenied.localStorage={getItem(){throw Error('denied');},setItem(){throw Error('quota');},removeItem(){throw Error('denied');}};
+  const staleCannotClear=bookmarkWindow();
+  staleCannotClear.localStorage={getItem(){return 'old';},setItem(){throw Error('quota');},removeItem(){throw Error('denied');}};
+  for(const win of [getterDenied,methodDenied,staleCannotClear]){
+    assert.equal(readMobileBookmarkSetup(win),false);
+    assert.equal(rememberMobileBookmarkSetup(win,{version:MOBILE_BOOKMARK_VERSION}),false);
+    assert.equal(forgetMobileBookmarkSetup(win),false);
+    assert.equal(acceptsMobileBookmarkCheck(win,{version:MOBILE_BOOKMARK_VERSION}),true);
   }
 });

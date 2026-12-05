@@ -2,7 +2,9 @@ import {MOBILE_BOOKMARK_VERSION,MOBILE_BOOKMARK_OWNER_ORIGIN} from '@/tz-login-b
 
 const ACCOUNT_KEY='xingzhun-mobile-login-account';
 const ACCOUNT_LIFETIME_MS=10*60*1000;
+const BOOKMARK_SETUP_KEY='xingzhun-mobile-bookmark-version';
 type StorageWindow=Pick<Window,'sessionStorage'>;
+type BookmarkSetupWindow=Pick<Window,'top'|'location'|'navigator'|'matchMedia'|'localStorage'>;
 const validAccount=(value:unknown):value is string=>typeof value==='string'&&!!value.trim()&&value.length<=128&&!/[\x00-\x1f\x7f]/.test(value);
 
 export function isMobileLoginDevice(win:Pick<Window,'innerWidth'|'navigator'>){
@@ -23,6 +25,34 @@ export function acceptsMobileBookmarkCheck(win:Pick<Window,'top'|'location'|'nav
  if(!detail||typeof detail!=='object'||Array.isArray(detail))return false;
  const keys=Reflect.ownKeys(detail);
  return keys.length===1&&keys[0]==='version'&&(detail as {version:unknown}).version===MOBILE_BOOKMARK_VERSION;
+}
+
+/** A remembered UI preference only. It never establishes or restores a login. */
+export function readMobileBookmarkSetup(win:BookmarkSetupWindow):boolean{
+ try{
+  if(!acceptsMobileBookmarkCheck(win,{version:MOBILE_BOOKMARK_VERSION}))return false;
+  const version=win.localStorage.getItem(BOOKMARK_SETUP_KEY);
+  if(version===MOBILE_BOOKMARK_VERSION)return true;
+  if(version!==null)win.localStorage.removeItem(BOOKMARK_SETUP_KEY);
+  return false;
+ }catch{return false;}
+}
+
+/** Persist only a valid setup check's version, never its event or credentials. */
+export function rememberMobileBookmarkSetup(win:BookmarkSetupWindow,detail:unknown):boolean{
+ try{
+  if(!acceptsMobileBookmarkCheck(win,detail))return false;
+  win.localStorage.setItem(BOOKMARK_SETUP_KEY,MOBILE_BOOKMARK_VERSION);
+  return true;
+ }catch{return false;}
+}
+
+export function forgetMobileBookmarkSetup(win:BookmarkSetupWindow):boolean{
+ try{
+  if(!acceptsMobileBookmarkCheck(win,{version:MOBILE_BOOKMARK_VERSION}))return false;
+  win.localStorage.removeItem(BOOKMARK_SETUP_KEY);
+  return true;
+ }catch{return false;}
 }
 
 /** Keep only existing destination options; never carry an account or credential in the URL. */
