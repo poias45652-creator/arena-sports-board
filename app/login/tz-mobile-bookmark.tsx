@@ -29,15 +29,16 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
     copyLock.current=false;
     if(!mounted.current)return;
     setCopying(false);
-    if(result==='copied'){setManualOpen(false);setMessage('已複製正式版書籤。請編輯 Safari 書籤，把「網址」全部換成剛複製的內容並儲存。');}
+    if(result==='copied'){setManualOpen(false);setMessage('已複製正式版書籤。請存成「星準正式登入（手機版）」，把書籤的「網址」全部換成剛複製的內容並儲存。儲存後回這頁點一次新書籤。');}
     else{
       setManualOpen(true);selectCode();
       setMessage('請長按下方程式碼，選「全選」→「複製」，再貼到書籤的「網址」欄。');
     }
   }
   return <section aria-label="手機登入書籤設定" className="space-y-3 rounded-lg border border-[#b89350]/40 bg-[#07121d]/70 p-4 text-sm text-slate-300">
-    <p className="font-semibold text-[#f4d58f]">手機免安裝：先儲存登入書籤</p>
-    <p className="text-xs leading-5">請用 Safari 開啟此頁。已存測試版書籤，也請重新複製正式版網址。</p>
+    <p className="font-semibold text-[#f4d58f]">手機免安裝：儲存正式登入書籤</p>
+    <p className="break-all text-sm leading-6 text-[#f4d58f]">正式接回：arena-sports-board.onrender.com</p>
+    <p className="text-xs leading-5">請先用 Safari 開啟這個正式星準頁面。舊測試書籤不會自動更新，請重新複製並儲存為新的正式書籤。</p>
     <Button type="button" onClick={()=>void copy()} disabled={disabled||!supported||!COPY_URL||copying}
       className="min-h-11 w-full bg-[#d7ad59] px-3 text-base font-semibold text-slate-950 hover:bg-[#edc77d]">
       {copying?'正在複製…':'複製書籤程式碼'}
@@ -46,8 +47,9 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
     <p role="status" aria-live="polite" className="text-xs leading-5 text-[#f4d58f]">{message}</p>
     <ol className="list-outside list-decimal space-y-2 pl-5 text-xs leading-5">
       <li>點「複製書籤程式碼」。</li>
-      <li>在 Safari 選單選「加入書籤」，名稱填「星準登入（手機版）」。</li>
+      <li>在 Safari 選單選「加入書籤」，名稱填「星準正式登入（手機版）」。</li>
       <li>開啟書籤清單 → 編輯該書籤，將「網址」全部刪掉，貼上程式碼並儲存。</li>
+      <li>留在這個星準頁面，從書籤清單點一次「星準正式登入（手機版）」。看到「正式書籤已確認」後，再準備登入。</li>
     </ol>
     {manualOpen&&<div className="space-y-2">
       <label className="block space-y-2 text-xs leading-5">完整書籤網址（開頭為 javascript:）
@@ -63,7 +65,7 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
 
 type Props={inline?:boolean;session:TzHandoffSession;onComplete:(result:LoginResult)=>Promise<void>;onCancel:()=>void;onError:(message:string)=>void};
 export default function TzMobileBookmark({session,onComplete,onCancel,onError,inline=false}:Props){
-  const [state,setState]=useState<BookmarkState>({phase:'ready',message:'書籤存好後，按下方按鈕開啟 TZ。'});
+  const [state,setState]=useState<BookmarkState>({phase:'ready',message:'正式書籤已確認，請在這個 Safari 分頁按下方按鈕開啟 TZ。'});
   const callbacks=useRef({onComplete,onCancel,onError});callbacks.current={onComplete,onCancel,onError};
   const current=useRef<ReturnType<typeof createTzMobileBookmarkController>|null>(null);
   const cleanupTimer=useRef<number|null>(null);
@@ -95,8 +97,8 @@ export default function TzMobileBookmark({session,onComplete,onCancel,onError,in
         <Button type="button" variant="outline" disabled={!cancellable} onClick={close} className="min-h-11 shrink-0 border-[#b89350]/60 bg-transparent text-slate-100 hover:bg-white/10">取消</Button>
       </div>
       <ol className="list-outside list-decimal space-y-3 pl-5 text-sm leading-6 text-slate-300">
-        <li>按下方按鈕開啟 TZ，保留這個星準分頁。</li>
-        <li>在剛開啟的 TZ 分頁，打開 Safari 書籤，點「星準登入（手機版）」。</li>
+        <li>按下方按鈕開啟 TZ，保留這個 Safari 的星準分頁。開啟後不要切換到其他瀏覽器。</li>
+        <li>在剛開啟的 TZ 分頁，打開 Safari 書籤，點「星準正式登入（手機版）」。</li>
         <li>等右上方小按鈕顯示「星準｜已就緒」，再完成人機驗證與登入。</li>
       </ol>
       {state.phase==='ready'&&<Button type="button" onClick={()=>current.current?.start()} className="min-h-11 w-full bg-[#d7ad59] text-base font-semibold text-slate-950 hover:bg-[#edc77d]">開啟 TZ 並登入</Button>}

@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
+import {build} from 'esbuild';
+import {MOBILE_BOOKMARK_VERSION,MOBILE_BOOKMARK_OWNER_ORIGIN} from '../tz-login-bookmark/mobile-version.js';
 
 const moduleUrl=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64');
 const compile=path=>ts.transpileModule(readFileSync(new URL('../'+path,import.meta.url),'utf8'),{
   compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
 }).outputText;
-const {mobileLoginHref,isMobileLoginDevice,rememberMobileLoginUsername,takeMobileLoginUsername}=await import(moduleUrl(compile('app/login/tz-mobile-entry.ts')));
+const bundled=await build({entryPoints:['app/login/tz-mobile-entry.ts'],bundle:true,write:false,platform:'node',format:'esm',target:'node24',logLevel:'silent'});
+const {mobileLoginHref,isMobileLoginDevice,rememberMobileLoginUsername,takeMobileLoginUsername,isStandaloneMobileLogin,acceptsMobileBookmarkCheck}=await import(moduleUrl(bundled.outputFiles[0].text));
 const NOW=1_700_000_000_000;
 function storageWindow(){
   const data=new Map();
@@ -73,4 +76,51 @@ test('iPhone and iPad use the mobile entry even with a wide viewport',()=>{
     [1024,'iPad Safari',5,true],[1024,'Macintosh Safari',5,true],
     [1280,'Macintosh Safari',0,false],[1280,'Windows Chrome',0,false],
   ])assert.equal(isMobileLoginDevice({innerWidth,navigator:{userAgent,maxTouchPoints}}),mobile);
+});
+
+function bookmarkWindow(path='/login/mobile'){
+  const win={location:new URL(path,MOBILE_BOOKMARK_OWNER_ORIGIN),navigator:{standalone:false},matchMedia:query=>({matches:false,media:query})};
+  win.top=win;
+  return win;
+}
+
+test('current formal bookmark checks are accepted only on the two supported login routes',()=>{
+  for(const path of ['/login/mobile','/login/mobile?portal=1','/login?mobile=1','/login?mobile=1&portal=1']){
+    const win=bookmarkWindow(path);
+    // The check only confirms setup. It must not inspect authentication or storage.
+    for(const key of ['sessionStorage','localStorage','fetch'])Object.defineProperty(win,key,{get(){throw Error('not a login operation');}});
+    assert.equal(acceptsMobileBookmarkCheck(win,{version:MOBILE_BOOKMARK_VERSION}),true,path);
+  }
+});
+
+test('old versions, malformed detail and additional detail fields cannot confirm the bookmark',()=>{
+  const win=bookmarkWindow();
+  for(const detail of [undefined,null,'2026-12-05.1',[],{},Object.create({version:MOBILE_BOOKMARK_VERSION}),
+    {version:'test'},{version:'2026-12-04.1'},{version:1},{version:MOBILE_BOOKMARK_VERSION+' '},
+    {version:MOBILE_BOOKMARK_VERSION,token:'unexpected'},{version:MOBILE_BOOKMARK_VERSION,ready:true},
+  ])assert.equal(acceptsMobileBookmarkCheck(win,detail),false);
+});
+
+test('foreign origins, subframes and unrelated routes cannot confirm the bookmark',()=>{
+  for(const path of [
+    'https://xingzhun-tz-handoff-test.onrender.com/login/mobile',
+    'https://www.tz6868.com/login?mobile=1',
+    'https://arena-sports-board.onrender.com.evil.test/login/mobile',
+    'http://arena-sports-board.onrender.com/login/mobile',
+    '/login','/login?mobile=0','/login?mobile=true','/login/mobile-other','/platforms',
+  ])assert.equal(acceptsMobileBookmarkCheck(bookmarkWindow(path),{version:MOBILE_BOOKMARK_VERSION}),false,path);
+  const frame=bookmarkWindow();frame.top={};
+  assert.equal(acceptsMobileBookmarkCheck(frame,{version:MOBILE_BOOKMARK_VERSION}),false);
+});
+
+test('Safari home-screen mode cannot confirm a bookmark through either standalone signal',()=>{
+  const normal=bookmarkWindow();
+  assert.equal(isStandaloneMobileLogin(normal),false);
+  for(const signal of ['navigator','display-mode']){
+    const win=bookmarkWindow();
+    if(signal==='navigator')win.navigator.standalone=true;
+    else win.matchMedia=query=>({matches:query==='(display-mode: standalone)'});
+    assert.equal(isStandaloneMobileLogin(win),true,signal);
+    assert.equal(acceptsMobileBookmarkCheck(win,{version:MOBILE_BOOKMARK_VERSION}),false,signal);
+  }
 });
