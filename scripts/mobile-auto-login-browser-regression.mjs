@@ -36,13 +36,14 @@ function deferred(){let resolve;const promise=new Promise(done=>{resolve=done;})
 async function bounded(promise,message){let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),10000);})]);}finally{clearTimeout(timer);}}
 const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--disable-background-networking','--disable-component-update','--disable-domain-reliability']});
 
-async function fixture({desktop=false,blocked=false,holdPair=false,failPair=false,invalidPair=false}={}){
+async function fixture({desktop=false,standalone=false,blocked=false,holdPair=false,failPair=false,invalidPair=false}={}){
   const context=await browser.newContext({serviceWorkers:'block',viewport:desktop?{width:1365,height:900}:{width:393,height:852},userAgent:desktop?chrome:safari,isMobile:!desktop,hasTouch:!desktop});
   context.setDefaultTimeout(10000);
   const state={pairPosts:0,pairQueries:[],polls:0,cancels:0,tzPages:0,submits:0,completes:0,signedIn:false,ready:false,errors:[],unexpected:[],routeErrors:[],pairSeen:deferred(),pairGate:deferred(),closing:false};
   context.on('page',page=>page.on('pageerror',error=>state.errors.push(error.message)));
-  await context.addInitScript(({app,blocked})=>{
+  await context.addInitScript(({app,blocked,standalone})=>{
     if(location.origin!==app)return;
+    Object.defineProperty(navigator,'standalone',{configurable:true,value:standalone});
     const events=[];
     const state={events,inSubmit:false};window.__mobileAutoFixture=state;
     // Record the native user event stack without changing user activation.
@@ -59,7 +60,7 @@ async function fixture({desktop=false,blocked=false,holdPair=false,failPair=fals
       if(url.origin===app&&url.pathname==='/api/tz-handoff'&&(init?.method||'GET')==='POST')events.push({kind:'pair'});
       return nativeFetch(...args);
     };
-  },{app:APP,blocked});
+  },{app:APP,blocked,standalone});
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url()),method=request.method();
     const json=(value,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'Cache-Control':'no-store'},body:JSON.stringify(value)});
@@ -101,11 +102,18 @@ async function fixture({desktop=false,blocked=false,holdPair=false,failPair=fals
   });
   const owner=await context.newPage();
   async function open(path='/login'){
-    await owner.goto(APP+path);await owner.locator('input[autocomplete="username"]').fill(ACCOUNT);
+    await owner.goto(APP+path);
     await owner.waitForFunction(()=>!document.body.textContent.includes('正在讀取登入設定'));
+    if(desktop)await owner.locator('input[autocomplete="username"]').fill(ACCOUNT);
+    else await owner.locator('main[data-login-step]').waitFor();
     return owner;
   }
-  async function checkBookmark(){await owner.evaluate(bookmarkCode);await owner.waitForFunction(()=>!document.querySelector('form button[type="submit"]').disabled);}
+  async function fillReadyAccount(){
+    await owner.locator('main[data-login-step="3"]').waitFor();
+    await owner.locator('input[autocomplete="username"]').fill(ACCOUNT);
+    await owner.waitForFunction(()=>!document.querySelector('form button[type="submit"]').disabled);
+  }
+  async function checkBookmark(){await owner.evaluate(bookmarkCode);await fillReadyAccount();}
   async function clean(){
     state.closing=true;state.pairGate.resolve();
     await context.close();
@@ -113,7 +121,7 @@ async function fixture({desktop=false,blocked=false,holdPair=false,failPair=fals
     assert.deepEqual(state.unexpected,[],'Unexpected requests must never reach the network');
     assert.deepEqual(state.errors,[],'Real React UI must have no uncaught browser exceptions');
   }
-  return {context,owner,state,open,checkBookmark,clean};
+  return {context,owner,state,open,checkBookmark,fillReadyAccount,clean};
 }
 
 async function success(path){
@@ -145,6 +153,57 @@ async function success(path){
 
 const results=[];
 try{
+  for(const path of ['/login?mobile=1','/login/mobile']){
+    const f=await fixture();
+    try{
+      await f.open(path);await f.owner.locator('main.xz-mobile-login[data-login-step="2"]').waitFor();
+      assert.equal(await f.owner.locator('.yj-login,.yj-login-background').count(),0,'Mobile entry uses its own simple presentation');
+      assert.equal(await f.owner.locator('input[autocomplete="username"]').isVisible(),false,'Account entry waits until bookmark setup is confirmed');
+      assert.equal(await f.owner.locator('form button[type="submit"]').isVisible(),false);
+      assert.equal(await f.owner.getByRole('button',{name:'複製書籤程式碼',exact:true}).count(),1);
+      assert.equal(await f.owner.getByRole('button',{name:'圖片解說',exact:true}).count(),1);
+      assert.equal(await f.owner.locator('a[href^="x-safari-https:"]').count(),1);
+      await f.checkBookmark();
+      assert.equal(await f.owner.locator('input[autocomplete="username"]').isVisible(),true);
+      assert.equal(await f.owner.locator('form button[type="submit"]').isVisible(),true);
+      assert.equal(await f.owner.getByRole('button',{name:'複製書籤程式碼',exact:true}).count(),0);
+      assert.equal(await f.owner.getByRole('button',{name:'圖片解說',exact:true}).count(),0);
+      assert.equal(await f.owner.locator('a[href^="x-safari-https:"]').count(),0,'A ready user sees no competing browser-switch action');
+      assert.equal(await f.owner.locator('form button[type="submit"]:visible').count(),1);
+      assert.equal(f.state.pairPosts,0,'Presentation and bookmark preparation never log in by themselves');
+    }finally{await f.clean();}
+    results.push(`${path}: setup only → account and one login action after bookmark confirmation`);
+  }
+  {
+    const f=await fixture({standalone:true});
+    try{
+      await f.open();await f.owner.locator('main[data-login-step="1"]').waitFor();
+      assert.equal(await f.owner.locator('a[href^="x-safari-https:"]').count(),1);
+      assert.equal(await f.owner.locator('input[autocomplete="username"]').isVisible(),false);
+      assert.equal(await f.owner.locator('form button[type="submit"]').isVisible(),false);
+      assert.equal(await f.owner.getByRole('button',{name:'複製書籤程式碼',exact:true}).count(),0);
+      await f.owner.evaluate(bookmarkCode);
+      assert.equal(await f.owner.locator('main').getAttribute('data-login-step'),'1','Bookmark events cannot bypass the home-screen browser restriction');
+      assert.equal(f.state.pairPosts,0);
+    }finally{await f.clean();}
+    results.push('home-screen app: Safari action only, no premature setup or account entry');
+  }
+  {
+    const f=await fixture();
+    try{
+      await f.open();await f.owner.getByRole('button',{name:'其他帳號登入',exact:true}).click();
+      const account=f.owner.locator('input[autocomplete="username"]');
+      assert.equal(await account.isVisible(),true);
+      await account.fill('dvp060');
+      assert.equal(await f.owner.locator('input[autocomplete="current-password"]').isVisible(),true);
+      assert.equal(await f.owner.getByRole('button',{name:'複製書籤程式碼',exact:true}).count(),0);
+      await account.fill(ACCOUNT);await f.owner.locator('main[data-login-step="2"]').waitFor();
+      assert.equal(await account.isVisible(),false,'Entering a TZ account restores the real bookmark setup gate');
+      assert.equal(await f.owner.getByRole('button',{name:'複製書籤程式碼',exact:true}).count(),1);
+      assert.equal(f.state.pairPosts,0);
+    }finally{await f.clean();}
+    results.push('other mobile accounts retain password entry; TZ accounts return to the bookmark gate');
+  }
   await success('/login?mobile=1');results.push('mobile shared login: synchronous reservation → one automatic TZ launch → verified automatic return');
   await success('/login/mobile');results.push('dedicated mobile entry: same one-click automatic launch under React StrictMode');
   {
@@ -184,11 +243,12 @@ try{
     const f=await fixture();
     try{await f.open();assert.equal(await f.owner.locator('form button[type="submit"]').isDisabled(),true);await f.checkBookmark();
       const stored=await f.owner.evaluate(key=>localStorage.getItem(key),SETUP_KEY);assert.ok(stored&&/^\d{4}-\d{2}-\d{2}\.\d+$/.test(stored),'Only bookmark version is stored');
-      await f.owner.reload();await f.owner.locator('input[autocomplete="username"]').fill(ACCOUNT);await f.owner.waitForFunction(()=>!document.querySelector('form button[type="submit"]').disabled);
+      await f.owner.reload();await f.fillReadyAccount();
       assert.equal(f.state.pairPosts,0,'Remembered preparation is never authentication');
       await f.owner.getByRole('button',{name:'重新設定書籤',exact:true}).click();
       assert.equal(await f.owner.locator('form button[type="submit"]').isDisabled(),true);assert.equal(await f.owner.evaluate(key=>localStorage.getItem(key),SETUP_KEY),null);
-      await f.owner.reload();await f.owner.locator('input[autocomplete="username"]').fill(ACCOUNT);await f.owner.waitForFunction(()=>!document.body.textContent.includes('正在讀取登入設定'));
+      await f.owner.reload();await f.owner.locator('main[data-login-step="2"]').waitFor();
+      assert.equal(await f.owner.locator('input[autocomplete="username"]').isVisible(),false);
       assert.equal(await f.owner.locator('form button[type="submit"]').isDisabled(),true);assert.equal(f.state.pairPosts,0);
     }finally{await f.clean();}
     results.push('bookmark version survives reload; reset clears it and requires setup again');

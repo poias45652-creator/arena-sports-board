@@ -121,3 +121,37 @@ html:has(.yj-login[data-mobile-handoff="true"]), body:has(.yj-login[data-mobile-
 .yj-login .xz-login-game-icon{width:18px;height:18px;stroke-width:2.2}
 @media(max-width:400px){.yj-login .xz-login-game-icon{display:none}}
 @media(prefers-reduced-motion:reduce){.yj-login.xz-theme .xz-login-game[data-slot="button"]{transition:none}}
+
+
+/* The mobile tutorial is a separate, calm surface; desktop keeps its original cover. */
+html:has(.xz-mobile-login), body:has(.xz-mobile-login) { overflow:auto; overscroll-behavior-y:auto; }
+.xz-mobile-login { min-height:100dvh; background:#09131e; color:#f1f5f9; padding:max(28px,env(safe-area-inset-top)) 22px max(28px,env(safe-area-inset-bottom)); }
+.xz-mobile-login-shell { width:100%; max-width:420px; margin:0 auto; }
+.xz-mobile-login-header { display:flex; align-items:center; gap:12px; margin-bottom:30px; }
+.xz-mobile-login-header img { flex:none; border-radius:10px; }
+.xz-mobile-login-header .xz-mobile-wordmark { color:#e3c27c; font-size:20px; font-weight:750; letter-spacing:.12em; line-height:1.4; }
+.xz-mobile-login-header h1 { color:#93a4b8; font-size:13px; font-weight:400; line-height:1.6; }
+.xz-mobile-login-steps { display:grid; grid-template-columns:1.2fr 1.2fr .8fr; gap:8px; padding:0 0 24px; margin:0 0 26px; border-bottom:1px solid #233140; list-style:none; }
+.xz-mobile-login-steps li { display:flex; align-items:center; gap:6px; color:#7e8da0; font-size:12px; white-space:nowrap; }
+.xz-mobile-login-steps li>span { display:grid; place-items:center; width:22px; height:22px; flex:none; border:1px solid #3a4859; border-radius:50%; font-size:11px; }
+.xz-mobile-login-steps li[aria-current="step"] { color:#f2ddb0; font-weight:600; }
+.xz-mobile-login-steps li[aria-current="step"]>span { background:#e3c27c; border-color:#e3c27c; color:#17212b; }
+.xz-mobile-login-content h2 { font-size:25px; font-weight:700; line-height:1.4; letter-spacing:.015em; }
+.xz-mobile-description { color:#a7b5c6; font-size:15px; line-height:1.8; }
+.xz-mobile-login-ready { margin-bottom:22px; }
+.xz-mobile-login-ready p { margin-top:8px; font-size:13px; color:#9fd3ba; }
+.xz-mobile-login form { display:grid; gap:18px; }
+.xz-mobile-login form[hidden] { display:none; }
+.xz-mobile-login form label { color:#c6d1df; font-size:14px; line-height:1.7; }
+.xz-mobile-login input { height:50px; margin-top:8px; border:1px solid #415166; border-radius:10px; background:#101f2e; color:#f1f5f9; padding:10px 14px; font-size:16px; box-shadow:none; }
+.xz-mobile-login [data-slot="button"] { background-image:none; box-shadow:none; text-shadow:none; border-radius:10px; min-height:46px; }
+.xz-mobile-login [data-slot="button"][type="submit"] { min-height:50px; background:#e3c27c; color:#16212b; font-size:16px; font-weight:700; border:0; }
+.xz-mobile-login [data-slot="button"][type="submit"]:disabled { opacity:.45; }
+.xz-mobile-text-action { display:block; margin:16px auto 0; padding:10px 12px; color:#9cacbe; font-size:13px; text-decoration:underline; text-underline-offset:4px; }
+.xz-mobile-browser-help { margin-top:24px; padding-top:16px; border-top:1px solid #233140; font-size:13px; color:#9cacbe; }
+.xz-mobile-browser-help summary { cursor:pointer; padding:8px 0; }
+.xz-mobile-login-footer { margin-top:32px; padding-top:20px; border-top:1px solid #233140; text-align:center; font-size:12px; color:#75869a; }
+.xz-mobile-login-footer nav { display:flex; justify-content:center; flex-wrap:wrap; gap:6px 22px; margin-top:8px; }
+.xz-mobile-login-footer :is(a,button) { padding:8px 0; color:#9cacbe; }
+.xz-mobile-login :is(button,a,summary):focus-visible { outline:2px solid #e3c27c; outline-offset:3px; }
+@media(max-width:350px) { .xz-mobile-login { padding-inline:16px; } .xz-mobile-login-steps { gap:4px; } .xz-mobile-login-steps li { font-size:11px; gap:4px; } }

@@ -103,6 +103,12 @@ function nodes(tree) {
   if (!tree||typeof tree!=='object') return [];
   return [tree,...nodes(tree.props?.children)];
 }
+function visibleNodes(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(visibleNodes);
+  if (!tree||typeof tree!=='object'||tree.props?.hidden) return [];
+  return [tree,...visibleNodes(tree.props?.children)];
+}
+const loginStep=tree=>String(nodes(tree).find(node=>node.type==='main')?.props['data-login-step']);
 const artifact=readFileSync(new URL('../app/login/tz-mobile-bookmark-data.ts',import.meta.url),'utf8');
 const bookmarklet=JSON.parse(artifact.match(/export const PRODUCTION_MOBILE_BOOKMARKLET_URL = (.*);\n$/)[1]);
 const program=decodeURIComponent(bookmarklet.slice('javascript:'.length));
@@ -308,6 +314,9 @@ test('the original mobile login prepares the bookmark on the same page before an
   window.open=()=>assert.fail('An unprepared mobile form must not launch TZ');
   assert.ok(page.tree.some(node=>node.type==='MobileBookmarkSetup'&&node.props.supported===true));
   assert.equal(page.tree.find(node=>node.type==='main').props['data-mobile-handoff'],'true');
+  assert.equal(loginStep(page.ui.render()),'2');
+  assert.equal(page.tree.find(node=>node.type==='form').props.hidden,true);
+  assert.equal(visibleNodes(page.ui.render()).some(node=>node.type==='Input'&&node.props.autoComplete==='username'),false);
   assert.equal(page.tree.some(node=>node.type==='BookmarkSetup'||node.type==='TurnstileWidget'),false);
   const button=page.tree.find(node=>node.type==='Button'&&node.props.type==='submit');
   assert.equal(button.props.disabled,true);
@@ -321,7 +330,7 @@ test('the original mobile login prepares the bookmark on the same page before an
 test('the original mobile login uses its saved production bookmark and creates one inline pairing without a detour',async t=>{
   const page=await preparedPage(t,{mobile:true,browserEnabled:true});
   assert.equal(page.tree.some(node=>node.type==='MobileBookmarkSetup'),false);
-  assert.ok(page.tree.some(node=>node.props?.children==='正式書籤已確認'));
+  assert.equal(loginStep(page.ui.render()),'3');
   assert.equal(page.tree.filter(node=>node.type==='TurnstileWidget').length,1);
   assert.deepEqual(page.browser.redirects,[]);
   await page.submit();
@@ -333,7 +342,7 @@ test('the original mobile login uses its saved production bookmark and creates o
   assert.equal(handoff.props.preopenedPopup,page.browser.popups[0]);
   assert.equal(tree.find(node=>node.type==='form').props.hidden,true);
   assert.equal(tree.some(node=>node.type==='TzBookmark'||node.type==='TzBrowserLogin'),false);
-  assert.ok(tree.some(node=>node.type==='main'&&node.props.className.includes('yj-login')&&node.props['data-mobile-handoff']==='true'));
+  assert.ok(tree.some(node=>node.type==='main'&&node.props.className.includes('xz-mobile-login')&&!node.props.className.includes('yj-login')&&node.props['data-mobile-handoff']==='true'));
   assert.deepEqual(page.browser.redirects,[]);assert.equal(page.browser.storage.size,0);
   assert.ok(page.calls.every(call=>call.path.startsWith('/api/')));
   assert.equal(JSON.stringify(page.calls).includes('xingzhun-tz-handoff-test'),false);
@@ -486,7 +495,7 @@ test('Android mobile uses the ordinary official page link and desktop has no Saf
 for(const mobileEntry of [false,true])test(`the Safari jump is hidden while a mobile pairing is pending or active: mobileEntry=${mobileEntry}`,async t=>{
   let release;
   const page=await preparedPage(t,{mobile:true,mobileEntry,userAgent:IPHONE_USER_AGENT,maxTouchPoints:5,postHandler:()=>new Promise(resolve=>{release=resolve;})});
-  assert.ok(safariLink(page.tree));
+  assert.equal(safariLink(page.tree),undefined,'The ready step offers the single TZ login action');
   const pending=page.submit();
   assert.equal(safariLink(nodes(page.ui.render())),undefined,'Do not offer browser switching during pair creation');
   release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow:Date.now(),expiresAt:Date.now()+180000}));await pending;
@@ -519,6 +528,8 @@ test('the legacy mobile route restores an old one-use account transfer and still
 for(const options of [{mobile:true},{search:'?mobile=1'},{mobileEntry:true}])test(`an empty mobile account shows bookmark preparation without a misleading password form: ${JSON.stringify(options)}`,async t=>{
   const page=await preparedPage(t,{...options,username:null,confirmReady:false,completeCaptcha:false});
   assert.ok(page.tree.some(node=>node.type==='MobileBookmarkSetup'));
+  assert.equal(loginStep(page.ui.render()),'2');
+  assert.equal(visibleNodes(page.ui.render()).some(node=>node.type==='Input'),false);
   assert.equal(page.tree.some(node=>node.type==='Input'&&node.props.id==='login-password'),false);
   assert.equal(page.tree.some(node=>node.type==='TurnstileWidget'),false);
   await page.submit();assert.equal(page.calls.some(call=>call.method==='POST'),false);
@@ -537,6 +548,28 @@ test('mobile setup cannot expose CAPTCHA or create a pairing before the actual s
   await page.submit();assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
 });
 
+test('other mobile accounts retain the password form while entering a TZ account restores the bookmark gate',async t=>{
+  const page=await preparedPage(t,{mobile:true,username:null,confirmReady:false,completeCaptcha:false});
+  assert.equal(loginStep(page.ui.render()),'2');
+  page.tree.find(node=>node.type==='button'&&node.props.children==='其他帳號登入').props.onClick();
+  let tree=visibleNodes(page.ui.render());
+  assert.ok(tree.some(node=>node.type==='Input'&&node.props.autoComplete==='username'));
+  assert.ok(tree.some(node=>node.type==='Input'&&node.props.id==='login-password'));
+  tree.find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:'dvp060'}});
+  tree=visibleNodes(page.ui.render());
+  assert.ok(tree.some(node=>node.type==='Input'&&node.props.id==='login-password'));
+  assert.equal(tree.some(node=>node.type==='MobileBookmarkSetup'),false);
+  tree.find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:'fixture-tz'}});
+  tree=visibleNodes(page.ui.render());
+  assert.equal(loginStep(page.ui.render()),'2');
+  assert.ok(tree.some(node=>node.type==='MobileBookmarkSetup'));
+  assert.equal(tree.some(node=>node.type==='Input'),false);
+  assert.equal(tree.some(node=>node.type==='TurnstileWidget'),false);
+  await nodes(page.ui.render()).find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  assert.deepEqual(page.browser.openings,[]);page.ui.unmount();
+});
+
 test('old or malformed bookmark confirmations cannot unlock preparation; the actual current bookmark only unlocks CAPTCHA',async t=>{
   const page=await preparedPage(t,{mobileEntry:true,confirmReady:false,completeCaptcha:false});
   for(const detail of [null,{},[],{version:'test-version'},{version:'2026-12-04.1'},{version:MOBILE_BOOKMARK_VERSION,token:'untrusted'}]){
@@ -549,7 +582,7 @@ test('old or malformed bookmark confirmations cannot unlock preparation; the act
   runStoredBookmark();
   const tree=nodes(page.ui.render());
   assert.equal(tree.filter(node=>node.type==='TurnstileWidget').length,1);
-  assert.ok(tree.some(node=>node.props.children==='正式書籤已確認'));
+  assert.equal(loginStep(page.ui.render()),'3');
   assert.equal(tree.some(node=>node.type==='TzMobileBookmark'),false);
   assert.equal(page.calls.some(call=>call.method==='POST'),false);
   assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
@@ -569,7 +602,10 @@ for(const context of [{mobile:true},{mobileEntry:true},{search:'?mobile=1'}])for
   const page=await preparedPage(t,{...context,...mode});
   const tree=nodes(page.ui.render());
   assert.equal(tree.some(node=>node.type==='TurnstileWidget'),false);
-  assert.ok(JSON.stringify(tree).includes('請先改用 Safari 開啟星準'));
+  assert.equal(loginStep(page.ui.render()),'1');
+  assert.equal(tree.some(node=>node.type==='MobileBookmarkSetup'),false);
+  assert.equal(visibleNodes(page.ui.render()).some(node=>node.type==='Input'),false);
+  assert.equal(tree.find(node=>node.type==='form').props.hidden,true);
   assert.equal(tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
   await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
   assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
@@ -596,7 +632,7 @@ test('the current bookmark version is remembered across mobile visits but never 
   const next=await preparedPage(t,{mobileEntry:true,username:null,confirmReady:false,completeCaptcha:false,localPrefill});
   assert.equal(next.tree.find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.value,'');
   assert.equal(next.tree.some(node=>node.type==='MobileBookmarkSetup'),false);
-  assert.ok(next.tree.some(node=>node.props.children==='正式書籤已確認'));
+  assert.equal(loginStep(next.ui.render()),'3');
   next.tree.find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:'fixture-tz'}});
   const tree=nodes(next.ui.render());
   assert.equal(tree.filter(node=>node.type==='TurnstileWidget').length,1);
@@ -611,12 +647,12 @@ test('the current bookmark version is remembered across mobile visits but never 
 test('resetting bookmark setup clears the remembered version and invalidates the current CAPTCHA',async t=>{
   const page=await preparedPage(t,{mobile:true});
   assert.deepEqual([...page.browser.preferences.values()],[MOBILE_BOOKMARK_VERSION]);
-  page.tree.find(node=>node.type==='Button'&&node.props.children==='重新設定書籤').props.onClick();
+  page.tree.find(node=>node.type==='button'&&node.props.children==='重新設定書籤').props.onClick();
   let tree=nodes(page.ui.render());
   assert.equal(page.browser.preferences.size,0);
   assert.ok(tree.some(node=>node.type==='MobileBookmarkSetup'));
   assert.equal(tree.some(node=>node.type==='TurnstileWidget'),false);
-  assert.equal(tree.some(node=>node.type==='Button'&&node.props.children==='重新設定書籤'),false);
+  assert.equal(tree.some(node=>node.type==='button'&&node.props.children==='重新設定書籤'),false);
   page.browser.emit('focus');tree=nodes(page.ui.render());
   await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
   assert.equal(page.calls.some(call=>call.method==='POST'),false);
@@ -628,7 +664,7 @@ test('resetting bookmark setup clears the remembered version and invalidates the
 
 test('denied localStorage still permits a fresh bookmark confirmation without remembering it or restoring CAPTCHA',async t=>{
   const page=await preparedPage(t,{mobile:true,localStorageUnavailable:true});
-  assert.ok(page.tree.some(node=>node.props.children==='正式書籤已確認'));
+  assert.equal(loginStep(page.ui.render()),'3');
   assert.equal(page.browser.preferences.size,0);
   page.browser.emit('focus');page.browser.emit('pageshow',{persisted:true});
   let tree=nodes(page.ui.render());
