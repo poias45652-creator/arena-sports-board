@@ -251,7 +251,7 @@ export function createTzMobileBookmarkController(options:Options){
     try{
       const ownerNonce=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
       const target:Job={popup,ownerNonce,clientNonce:'',stage:'hello',tokenAccepted:false};job=target;const version=++generation;
-      update('waiting','請在新開的 TZ 分頁點「星準登入（手機版）」書籤。');
+      update('waiting','請在新開的 TZ 分頁點「星準正式登入（手機版）」書籤。');
       pollTimer=later(()=>void poll(version),2000);watchPopup(target,version);
     }catch{try{popup.close();}catch{}void cancel('無法準備書籤登入，請重新開始登入。');}
   }
@@ -263,7 +263,7 @@ export function createTzMobileBookmarkController(options:Options){
   win.addEventListener('focus',onFocus);win.addEventListener('message',receive);win.addEventListener('pagehide',onPageHide);win.addEventListener('pageshow',onPageShow);
   if(!supported){stopped=true;pairSecret=undefined;update('error','書籤只支援正式星準入口，請開啟正式星準登入頁。');}
   else if(!validSession){update('error','登入配對已失效，請重新開始。');void cancel('登入配對已失效，請重新開始。');}
-  else{expiryTimer=later(()=>void cancel('登入連線已逾時，請重新開始。'),session.expiresAt-now());update('ready','書籤存好後，按下方按鈕開啟 TZ。');}
+  else{expiryTimer=later(()=>void cancel('登入連線已逾時，請重新開始。'),session.expiresAt-now());update('ready','正式書籤已確認，按下方按鈕開啟 TZ，並保留這個星準分頁。');}
   return {start,cancel,
     dispose(revokeAttempt=true){
       if(disposed)return;

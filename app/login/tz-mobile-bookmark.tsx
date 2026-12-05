@@ -29,7 +29,7 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
     copyLock.current=false;
     if(!mounted.current)return;
     setCopying(false);
-    if(result==='copied'){setManualOpen(false);setMessage('已複製正式版書籤。請存成「星準正式登入（手機版）」，把書籤的「網址」全部換成剛複製的內容並儲存。儲存後回這頁點一次新書籤。');}
+    if(result==='copied'){setManualOpen(false);setMessage('已複製正式版書籤。請存成「星準正式登入（手機版）」，把書籤的「網址」全部換成剛複製的內容並儲存。儲存後留在本頁點一次新書籤。');}
     else{
       setManualOpen(true);selectCode();
       setMessage('請長按下方程式碼，選「全選」→「複製」，再貼到書籤的「網址」欄。');
@@ -49,7 +49,7 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
       <li>點「複製書籤程式碼」。</li>
       <li>在 Safari 選單選「加入書籤」，名稱填「星準正式登入（手機版）」。</li>
       <li>開啟書籤清單 → 編輯該書籤，將「網址」全部刪掉，貼上程式碼並儲存。</li>
-      <li>留在這個星準頁面，從書籤清單點一次「星準正式登入（手機版）」。看到「正式書籤已確認」後，再準備登入。</li>
+      <li>留在本頁，從書籤清單點一次「星準正式登入（手機版）」。看到「正式書籤已確認」後，再準備登入。</li>
     </ol>
     {manualOpen&&<div className="space-y-2">
       <label className="block space-y-2 text-xs leading-5">完整書籤網址（開頭為 javascript:）
@@ -58,7 +58,7 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
           className="block w-full resize-y rounded-md border border-[#b89350]/50 bg-[#050e17] p-3 font-mono text-xs text-slate-100 focus:outline-2 focus:outline-[#f4d58f]"/>
       </label>
     </div>}
-    {!supported&&<p role="status" className="text-xs leading-5 text-amber-200">請先開啟<a href={PRODUCTION_TZ_BOOKMARK_ORIGIN+'/login/mobile'} className="underline underline-offset-2">正式星準手機登入頁</a>，再複製書籤。</p>}
+    {!supported&&<p role="status" className="text-xs leading-5 text-amber-200">請先開啟<a href={PRODUCTION_TZ_BOOKMARK_ORIGIN+'/login?mobile=1'} className="underline underline-offset-2">正式星準登入頁</a>，再複製書籤。</p>}
     <MobileBookmarkGuide open={guideOpen} onOpenChange={setGuideOpen}/>
   </section>;
 }
