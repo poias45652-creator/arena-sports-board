@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
 import {build} from 'esbuild';
+import {MOBILE_BOOKMARK_VERSION,MOBILE_BOOKMARK_CHECK_EVENT} from '../tz-login-bookmark/mobile-version.js';
 
 const compiled=await build({entryPoints:['app/login/tz-mobile-bookmark-controller.ts'],bundle:true,write:false,platform:'node',format:'esm',target:'node24',logLevel:'silent'});
 const {createTzMobileBookmarkController}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
@@ -104,6 +105,53 @@ function fixture(t,{session={},ttl=180000,onRequest,onComplete,onState,popupBloc
 }
 
 async function arm(f){f.controller.start();f.clickBookmark();await flush();assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');}
+
+function runPreparationBookmark({origin=APP,pathname='/login/mobile',search='',subframe=false}={}){
+  const events=[],observer=Object.freeze({attemptId:'existing-attempt'});
+  const forbidden=name=>()=>{throw Error('preparation must not access '+name);};
+  const win={location:{origin,pathname,search},
+    CustomEvent:class {constructor(type,options){this.type=type;this.detail=options.detail;}},
+    dispatchEvent:event=>{events.push({type:event.type,detail:structuredClone(event.detail)});return true;},
+    setTimeout:forbidden('timers'),clearTimeout:forbidden('timers'),
+    __xzOfficialLoginObserverV1:observer,
+  };
+  win.top=subframe?{}:win;
+  for(const key of ['localStorage','sessionStorage','fetch','opener','XMLHttpRequest'])Object.defineProperty(win,key,{get:forbidden(key)});
+  const doc=new Proxy({},{get:forbidden('DOM or cookies')});
+  const context=vm.createContext({window:win,document:doc,URLSearchParams});
+  assert.equal(vm.runInContext(program,context),undefined);
+  assert.equal(win.__xzOfficialLoginObserverV1,observer);
+  return events;
+}
+
+test('the actual saved bookmark on a production login page dispatches only its current version',()=>{
+  for(const [pathname,search] of [['/login/mobile',''],['/login/mobile','?portal=1'],['/login','?mobile=1']]){
+    assert.deepEqual(runPreparationBookmark({pathname,search}),[{type:MOBILE_BOOKMARK_CHECK_EVENT,detail:{version:MOBILE_BOOKMARK_VERSION}}]);
+  }
+});
+
+test('the actual preparation bookmark ignores foreign origins, non-login routes and child frames',()=>{
+  for(const options of [
+    {origin:'https://xingzhun-tz-handoff-test.onrender.com'},
+    {origin:'https://evil.test'},
+    {pathname:'/login',search:''},{pathname:'/login',search:'?mobile=0'},
+    {pathname:'/login/mobile/extra'},{pathname:'/platforms'},
+    {subframe:true},{origin:TZ,subframe:true},
+  ])assert.deepEqual(runPreparationBookmark(options),[]);
+});
+
+test('running the updated saved bookmark again on TZ preserves the existing pairing and observer',async t=>{
+  const f=fixture(t);await arm(f);
+  const host=f.body.find('xz-tz-bookmark-v1'),observer=f.popup.__xzOfficialLoginObserverV1;
+  const before={owner:f.ownerPosts.length,bookmark:f.bookmarkPosts.length,calls:f.calls.length};
+  f.clickBookmark();await flush();
+  assert.equal(f.body.find('xz-tz-bookmark-v1'),host);
+  assert.equal(f.popup.__xzOfficialLoginObserverV1,observer);
+  assert.deepEqual({owner:f.ownerPosts.length,bookmark:f.bookmarkPosts.length,calls:f.calls.length},before);
+  f.login();await flush();f.setReady(true);t.mock.timers.tick(2000);await flush();
+  assert.equal(f.calls.filter(call=>call.path.endsWith('/submit')).length,1);
+  assert.equal(f.completed.length,1);
+});
 
 test('production controller waits for the deliberate start and opens TZ synchronously before requests',async t=>{
   const f=fixture(t);assert.equal(f.opens.length,0);assert.equal(f.calls.length,0);
@@ -507,6 +555,23 @@ test('cleared opener binds the captured production owner through probe and prese
   assert.deepEqual(f.completed,[completion]);assert.deepEqual(f.navigations,[APP+'/platforms']);
   assert.equal(f.ownerPosts.filter(post=>post.data.status==='signed_in').length,1);
   assert.equal(f.opens.length,1);assert.equal(f.bodyReads,0);assert.equal(f.originalObserverRestored,true);
+});
+
+test('a TZ tab without an owner immediately offers a restart, waits only 45 seconds and never observes login',async t=>{
+  const f=fixture(t);f.popup.opener=null;f.clickBookmark();await flush();
+  const host=f.body.find('xz-tz-bookmark-v1'),panel=host.shadow.find('xz-tz-mobile-details');
+  const back=host.shadow.find('back'),toggle=host.shadow.find('toggle'),status=host.shadow.find('status');
+  assert.equal(panel.hidden,false);assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  assert.match(status.textContent,/不要在 TZ 才切換瀏覽器/);
+  assert.match(back.textContent,/回星準重新開始/);
+  assert.equal(f.popup.__xzOfficialLoginObserverV1,undefined);assert.equal(f.originalObserverRestored,true);
+  f.login();await flush();assert.equal(f.bodyReads,0);assert.equal(f.calls.length,0);assert.equal(f.bookmarkPosts.length,0);
+  t.mock.timers.tick(44999);await flush();assert.equal(host.getAttribute('data-state'),'active');
+  t.mock.timers.tick(1);await flush();assert.equal(host.getAttribute('data-state'),'done');
+  assert.equal(f.popup.events.get('message')?.size||0,0);assert.equal(f.originalObserverRestored,true);
+  f.login();await flush();assert.equal(f.calls.length,0);assert.equal(f.bookmarkPosts.length,0);assert.equal(f.completed.length,0);
+  back.emit('click',{isTrusted:false});assert.deepEqual(f.navigations,[]);
+  back.emit('click',{isTrusted:true});assert.deepEqual(f.navigations,[APP+'/login?mobile=1']);
 });
 
 test('owner focus may retry its pending probe but cannot probe after connection, cancellation or disposal',async t=>{

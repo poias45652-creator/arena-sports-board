@@ -1,3 +1,4 @@
+import {MOBILE_BOOKMARK_VERSION} from './mobile-version.js';
 const TZ_ORIGIN = 'https://www.tz6868.com';
 const OWNER_ORIGIN = 'https://arena-sports-board.onrender.com';
 const CHANNEL = 'xingzhun-tz-bookmark';
@@ -11,7 +12,7 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
   const previous = doc.getElementById(hostId);
   if (previous && previous.getAttribute('data-state') !== 'done') return null;
   previous?.remove();
-  const host = doc.createElement('div'); host.id = hostId; host.setAttribute('data-state', 'active');
+  const host = doc.createElement('div'); host.id = hostId; host.setAttribute('data-state', 'active'); host.setAttribute('data-bookmark-version', MOBILE_BOOKMARK_VERSION);
   const shadow = host.attachShadow({mode: 'closed'});
   const style = doc.createElement('style');
   style.textContent = ':host{all:initial;position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;z-index:2147483647;width:max-content;max-width:calc(100vw - 16px);font:15px system-ui;color:#fff}[hidden]{display:none!important}section{box-sizing:border-box;width:min(330px,calc(100vw - 16px));max-height:min(65vh,calc(100vh - env(safe-area-inset-top,0px) - 72px));overflow:auto;overscroll-behavior:contain;margin-top:8px;background:#081723;border:1px solid #d5b467;border-radius:12px;padding:16px;box-shadow:0 4px 24px #0008}h2{font-size:18px;color:#e7c478;margin:0 0 12px}p{line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}button{box-sizing:border-box;width:100%;min-height:44px;margin-top:8px;padding:10px;border:0;border-radius:7px;background:#e7c478;color:#1e190d;font:600 15px system-ui;cursor:pointer}button:disabled{opacity:.5}button.trigger{display:block;width:auto;max-width:100%;margin:0 0 0 auto;padding:10px 12px;box-shadow:0 2px 12px #0006}button:focus-visible{outline:2px solid #fff;outline-offset:2px}.hint{font-size:12px;color:#c9d2da;margin:10px 0 0}';
@@ -19,7 +20,7 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
   const toggle = doc.createElement('button'); toggle.id = 'toggle'; toggle.type = 'button'; toggle.setAttribute('class', 'trigger');
   toggle.textContent = '星準｜連線中'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', 'xz-tz-mobile-details'); toggle.setAttribute('aria-live', 'polite'); shadow.appendChild(toggle);
   const panel = doc.createElement('section'); panel.id = 'xz-tz-mobile-details'; panel.hidden = true; shadow.appendChild(panel);
-  const title = doc.createElement('h2'); title.textContent = '星準手機書籤登入'; panel.appendChild(title);
+  const title = doc.createElement('h2'); title.textContent = '星準正式手機書籤登入'; panel.appendChild(title);
   const identity = doc.createElement('p'); identity.id = 'identity'; identity.textContent = '接回：' + OWNER_ORIGIN; panel.appendChild(identity);
   const status = doc.createElement('p'); status.id = 'status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.textContent = '正在連接原星準分頁。'; panel.appendChild(status);
   const cancel = doc.createElement('button'); cancel.id = 'cancel'; cancel.type = 'button'; cancel.textContent = '取消這次交接'; panel.appendChild(cancel);
@@ -74,8 +75,8 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
       : code === 'no_active_attempt' ? '原星準目前沒有等待中的登入。若原頁已顯示登入完成，無須重登；否則請回星準重新開始。'
       : code === 'wrong_tab' ? '這不是本次登入開啟的 TZ 分頁。請改用星準這次新開的 TZ 分頁，再點書籤。'
       : code === 'already_connected' ? '這次登入已建立連線，無法再次配對。請回原星準查看進度，或取消後重新開始。'
-      : code === 'no_owner' ? '這個 TZ 分頁沒有可用的原星準連線。請回星準按「開啟 TZ 並登入」，再在新開分頁點書籤。'
-      : code === 'handshake_timeout' ? '原星準分頁未回應完整配對資料。請回原頁查看進度；若尚未登入，請重新開始並使用新開的 TZ 分頁。'
+      : code === 'no_owner' ? '無法連回原星準分頁。若剛從 App 內的 TZ 按指南針切換瀏覽器，請在 Safari 開啟正式星準手機登入頁，重新開始；不要在 TZ 才切換瀏覽器。'
+      : code === 'handshake_timeout' ? '原星準分頁未回應完整配對資料。請先在 Safari 開啟正式星準並重新開始，保留星準分頁，再使用它新開的 TZ 分頁。'
       : '書籤交接未完成，請回星準手機登入頁重新開始。';
   }
   function schedule(ms, code) { timers.clearTimeout(timer); timer = timers.setTimeout(() => finish(code), Math.max(0, ms)); }
@@ -125,7 +126,7 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
         && value.channel === CHANNEL && value.version === 1 && value.source === 'owner' && value.type === 'probe'
         && typeof value.ownerNonce === 'string' && noncePattern.test(value.ownerNonce) && usablePeer(event.source)) {
         ownerWindow = event.source; pinnedOwnerNonce = value.ownerNonce;
-        back.textContent = '回到原星準分頁'; status.textContent = '已找到原星準分頁，正在確認本次連線。';
+        back.textContent = '回到原星準分頁'; toggle.textContent = '星準｜連線中'; status.textContent = '已找到原星準分頁，正在確認本次連線。';
         try { post('hello'); } catch { finish('handshake_timeout', false); }
       }
       return;
@@ -181,7 +182,10 @@ export function createMobileBookmarkRuntime({win, doc, observe, cancelObserve, t
     win.addEventListener('message', onMessage); win.addEventListener('pagehide', onPagehide);
     timer = timers.setTimeout(() => finish(ownerWindow ? 'handshake_timeout' : 'no_owner'), 45000);
     if (ownerWindow) post('hello');
-    else { status.textContent = '正在重新連接原星準分頁，請稍候。'; back.textContent = '回星準重新開始'; }
+    else {
+      status.textContent = '尚未找到原星準分頁，最多嘗試連線 45 秒。若剛從 App 內的 TZ 按指南針切到瀏覽器，請按下方「回星準重新開始」，在 Safari 從正式星準重新登入；不要在 TZ 才切換瀏覽器。';
+      back.textContent = '回星準重新開始'; toggle.textContent = '星準｜檢查連線'; setExpanded(true);
+    }
   } catch { finish(ownerWindow ? 'handshake_timeout' : 'no_owner', false); }
   return {cancel: () => finish('cancelled')};
 }

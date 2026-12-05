@@ -15,7 +15,8 @@ import {PRODUCTION_TZ_BOOKMARK_ORIGIN} from './tz-bookmark-controller';
 import './cover.css';
 import {useLoginViewport} from './use-login-viewport';
 import {Input} from '@/components/ui/input';
-import {isMobileLoginDevice,mobileLoginHref,rememberMobileLoginUsername,takeMobileLoginUsername} from './tz-mobile-entry';
+import {acceptsMobileBookmarkCheck,isMobileLoginDevice,isStandaloneMobileLogin,mobileLoginHref,rememberMobileLoginUsername,takeMobileLoginUsername} from './tz-mobile-entry';
+import {MOBILE_BOOKMARK_CHECK_EVENT,MOBILE_BOOKMARK_VERSION} from '@/tz-login-bookmark/mobile-version.js';
 function memberDestination(){
  const football=new URLSearchParams(window.location.search).get('football');
  if(football && football.startsWith('/') && !football.startsWith('//')){
@@ -29,7 +30,8 @@ function memberDestination(){
 export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const isMobile=useIsMobile();
  const [mobileDevice,setMobileDevice]=useState(false);
- const [mobileReady,setMobileReady]=useState(false);
+ const [mobileBookmarkChecked,setMobileBookmarkChecked]=useState(false);
+ const [mobileStandalone,setMobileStandalone]=useState(false);
  const [entryLink,setEntryLink]=useState(PRODUCTION_TZ_BOOKMARK_ORIGIN+'/login/mobile');
  const [entryCopyMessage,setEntryCopyMessage]=useState('');
  const [handoffMobile,setHandoffMobile]=useState(false);
@@ -51,7 +53,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const usesBrowserLogin=!usesHandoffLogin&&tzBrowserLoginEnabled&&!!username.trim()&&loginSource(username)==='tz';
  const usesExternalLogin=usesHandoffLogin||usesBrowserLogin;
  const entersMobileLogin=!mobileEntry&&(isMobile||mobileDevice)&&usesHandoffLogin;
- const mobilePreparationPending=mobileEntry&&usesHandoffLogin&&!mobileReady;
+ const mobilePreparationPending=mobileEntry&&usesHandoffLogin&&(!mobileBookmarkChecked||mobileStandalone);
  const needsSourceCaptcha=!!username.trim()&&loginSource(username)==='tz'&&!usesExternalLogin&&required!==null;
  useEffect(()=>{if(usesExternalLogin){setPassword('');setShowPassword(false);}},[usesExternalLogin]);
  const [sourceConfig,setSourceConfig]=useState<{siteKey:string;action:'login'}|null>(null),[sourceConfigError,setSourceConfigError]=useState(''),[sourceConfigAttempt,setSourceConfigAttempt]=useState(0);
@@ -79,6 +81,28 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    if(saved)setUsername(saved);
   }
  },[mobileEntry]);
+ useEffect(()=>{
+  if(!mobileEntry)return;
+  const updateBrowserMode=()=>{
+   const standalone=isStandaloneMobileLogin(window);setMobileStandalone(standalone);
+   if(standalone){setMobileBookmarkChecked(false);setSiteCaptcha({scope:'',token:''});}
+  };
+  const checkBookmark=(event:Event)=>{
+   updateBrowserMode();
+   if(acceptsMobileBookmarkCheck(window,(event as CustomEvent<unknown>).detail))setMobileBookmarkChecked(true);
+  };
+  let displayMode:MediaQueryList|undefined;
+  try{displayMode=window.matchMedia('(display-mode: standalone)');}catch{}
+  updateBrowserMode();
+  window.addEventListener(MOBILE_BOOKMARK_CHECK_EVENT,checkBookmark);
+  window.addEventListener('focus',updateBrowserMode);window.addEventListener('pageshow',updateBrowserMode);
+  displayMode?.addEventListener?.('change',updateBrowserMode);
+  return()=>{
+   window.removeEventListener(MOBILE_BOOKMARK_CHECK_EVENT,checkBookmark);
+   window.removeEventListener('focus',updateBrowserMode);window.removeEventListener('pageshow',updateBrowserMode);
+   displayMode?.removeEventListener?.('change',updateBrowserMode);
+  };
+ },[mobileEntry]);
  useEffect(()=>{mounted.current=true;setBookmarkSupported(window===window.top&&window.location.origin===PRODUCTION_TZ_BOOKMARK_ORIGIN);let disposed=false;const params=new URLSearchParams(window.location.search);const reason=params.get('reason');if(reason==='tz-expired')setError('授權已失效，請重新登入取得新授權。');fetch('/api/session').then(r=>r.json()).then(d=>{if(disposed)return;if(typeof d.turnstileRequired==='boolean')setRequired(d.turnstileRequired);if(typeof d.turnstileSiteKey==='string')setSiteKey(d.turnstileSiteKey);setTzHandoffLoginEnabled(d.tzHandoffLoginEnabled===true);setTzBrowserLoginEnabled(d.tzBrowserLoginEnabled===true);if(d.signedIn)setUsername(current=>current||d.username);}).catch(()=>{});return()=>{disposed=true;mounted.current=false;loginGeneration.current++;};},[]);
  function resetLogin(message=''){submitLock.current=false;setBrowserLogin(null);setHandoffLogin(null);setError(message);setBusy(false);setSiteCaptcha({scope:'',token:''});setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);}
  async function finishLogin(d:LoginResult){setBrowserLogin(null);setHandoffLogin(null);setPhase('登入中…');const query=new URLSearchParams(window.location.search);
@@ -93,6 +117,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    rememberMobileLoginUsername(window,username);
    window.location.assign(mobileLoginHref(new URLSearchParams(window.location.search)));return;
   }
+  if(mobileEntry&&usesHandoffLogin&&isStandaloneMobileLogin(window)){setMobileStandalone(true);setMobileBookmarkChecked(false);setError('請先在 Safari 開啟這個正式星準手機頁，再確認書籤與開始登入。');return;}
   if(captchaPending||mobilePreparationPending||(usesHandoffLogin&&!bookmarkSupported))return;submitLock.current=true;
   const generation=++loginGeneration.current,account=username.trim();
   setBusy(true);setPhase(usesHandoffLogin?'正在準備 TZ 登入…':usesBrowserLogin?'正在開啟 TZ…':'驗證中…');setError('');
@@ -140,7 +165,11 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
       {showPassword?<EyeOff size={19} aria-hidden="true"/>:<Eye size={19} aria-hidden="true"/>}
     </button>
   </div>
-</div>}{usesHandoffLogin&&!entersMobileLogin&&(mobileEntry?<MobileBookmarkSetup supported={bookmarkSupported} disabled={busy}/>:<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>)}{entersMobileLogin&&<p className="text-sm leading-6 text-slate-300">下一步會進入星準手機登入頁，先儲存書籤，再開啟 TZ。</p>}{mobileEntry&&usesHandoffLogin&&<label className="flex items-start gap-3 rounded-lg border border-[#b89350]/40 p-4 text-base leading-7 text-slate-100"><input type="checkbox" checked={mobileReady} onChange={e=>setMobileReady(e.target.checked)} disabled={busy} className="mt-1 h-5 w-5 shrink-0 accent-[#e7c478]"/><span>我已用 Safari 開啟，並存好正式書籤。</span></label>}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&!entersMobileLogin&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&<p>正在讀取登入設定，若久未完成請重新整理。</p>}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||(!entersMobileLogin&&(captchaPending||mobilePreparationPending||(usesHandoffLogin&&!bookmarkSupported)))}>{busy?phase:mobileEntry&&usesHandoffLogin?'書籤已存好，準備登入':usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form>;
+</div>}{usesHandoffLogin&&!entersMobileLogin&&(mobileEntry?<MobileBookmarkSetup supported={bookmarkSupported} disabled={busy}/>:<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>)}{entersMobileLogin&&<p className="text-sm leading-6 text-slate-300">下一步會進入星準手機登入頁，先儲存書籤，再開啟 TZ。</p>}{mobileEntry&&usesHandoffLogin&&<div role="status" aria-live="polite" className="space-y-2 rounded-lg border border-[#b89350]/40 p-4 text-base leading-7 text-slate-100">
+ <p className="font-semibold text-[#f4d58f]">{mobileStandalone?'請先改用 Safari 開啟星準':mobileBookmarkChecked?'正式書籤已確認':'尚未確認正式書籤'}</p>
+ <p className="text-sm leading-6 text-slate-300">{mobileStandalone?'目前是主畫面 App 模式，無法開始這次登入。請複製上方正式手機登入連結，到 Safari 開啟後再確認書籤。':mobileBookmarkChecked?'已確認正式書籤版本 '+MOBILE_BOOKMARK_VERSION+'。如有星準安全驗證，請先完成，再按下方按鈕準備登入。':'儲存後留在這個星準頁面，從 Safari 書籤清單點一次「星準正式登入（手機版）」。此處顯示「正式書籤已確認」後才能繼續。'}</p>
+ {mobileBookmarkChecked&&!mobileStandalone&&<p className="text-sm leading-6 text-slate-400">這項確認只檢查書籤版本，尚未登入。</p>}
+ </div>}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&!entersMobileLogin&&!mobilePreparationPending&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&<p>正在讀取登入設定，若久未完成請重新整理。</p>}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||(!entersMobileLogin&&(captchaPending||mobilePreparationPending||(usesHandoffLogin&&!bookmarkSupported)))}>{busy?phase:mobileEntry&&usesHandoffLogin?(mobileStandalone?'請先用 Safari 開啟':mobileBookmarkChecked?'正式書籤已確認，準備登入':'請先確認正式書籤'):usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form>;
  if(mobileEntry)return <main className="xz-mobile-entry min-h-screen bg-[#07101b] px-5 pb-10 pt-8 text-slate-100">
   <div className="mx-auto w-full max-w-2xl">
    <header className="flex items-center justify-between gap-4 border-b border-white/10 pb-6">
@@ -150,13 +179,13 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    <section className="space-y-5 py-8" aria-labelledby="mobile-entry-title">
     <p className="text-sm font-semibold tracking-widest text-[#e7c478]">手機免安裝入口</p>
     <h1 id="mobile-entry-title" className="text-4xl font-black leading-snug sm:text-5xl">先存書籤，<br/>再開始登入。</h1>
-    <p className="text-base leading-8 text-slate-300">請在 iPhone 的 Safari 開啟此頁。<br/>若目前在 App 內瀏覽，請點瀏覽器的指南針圖示，或複製此頁連結到 Safari 開啟。</p>
+    <p className="text-base leading-8 text-slate-300">請先在 Safari 開啟這個正式星準頁面。<br/>若目前在 App 內瀏覽，請現在就點指南針圖示，或複製此頁連結到 Safari。不要到了 TZ 才切換瀏覽器，否則會失去原星準連線。</p>
     <Button type="button" variant="outline" onClick={()=>void copyEntryLink()} className="min-h-11 border-[#b89350]/60 bg-transparent px-4 text-base text-[#f4d58f] hover:bg-white/10">複製手機登入連結</Button>
     <p role="status" aria-live="polite" className="text-sm leading-6 text-[#f4d58f]">{entryCopyMessage}</p>
     <a href={entryLink} className="block break-all text-sm text-slate-300 underline underline-offset-4">{entryLink}</a>
    </section>
    <section className="space-y-6 rounded-3xl border border-[#b89350]/60 bg-[#101e2e] p-5 shadow-xl sm:p-8" aria-labelledby="mobile-login-title">
-    <div className="space-y-2"><p className="text-sm font-semibold text-[#e7c478]">先存好手機版書籤，再開始</p><h2 id="mobile-login-title" className="text-2xl font-bold">連接 TZ 登入</h2></div>
+    <div className="space-y-2"><p className="text-sm font-semibold text-[#e7c478]">先確認正式書籤，再開始</p><h2 id="mobile-login-title" className="text-2xl font-bold">連接 TZ 登入</h2></div>
     {loginForm}
     {handoffLogin&&<TzMobileBookmark inline key={handoffLogin.attemptId} session={handoffLogin} onComplete={finishBrowserLogin} onCancel={()=>resetLogin()} onError={resetLogin}/>}
    </section>

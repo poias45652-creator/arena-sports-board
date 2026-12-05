@@ -1,3 +1,5 @@
+import {MOBILE_BOOKMARK_VERSION,MOBILE_BOOKMARK_OWNER_ORIGIN} from '@/tz-login-bookmark/mobile-version.js';
+
 const ACCOUNT_KEY='xingzhun-mobile-login-account';
 const ACCOUNT_LIFETIME_MS=10*60*1000;
 type StorageWindow=Pick<Window,'sessionStorage'>;
@@ -6,6 +8,21 @@ const validAccount=(value:unknown):value is string=>typeof value==='string'&&!!v
 export function isMobileLoginDevice(win:Pick<Window,'innerWidth'|'navigator'>){
  const {userAgent,maxTouchPoints}=win.navigator;
  return win.innerWidth<768||/iPhone|iPad|iPod/i.test(userAgent)||(/Macintosh/i.test(userAgent)&&maxTouchPoints>1);
+}
+
+export function isStandaloneMobileLogin(win:Pick<Window,'navigator'|'matchMedia'>){
+ if((win.navigator as Navigator&{standalone?:boolean}).standalone===true)return true;
+ try{return win.matchMedia('(display-mode: standalone)').matches;}catch{return false;}
+}
+
+/** Recognizes the installed bookmark version only, never a login or a browser identity. */
+export function acceptsMobileBookmarkCheck(win:Pick<Window,'top'|'location'|'navigator'|'matchMedia'>,detail:unknown){
+ if(win!==win.top||win.location.origin!==MOBILE_BOOKMARK_OWNER_ORIGIN||isStandaloneMobileLogin(win))return false;
+ const {pathname,search}=win.location;
+ if(pathname!=='/login/mobile'&&!(pathname==='/login'&&new URLSearchParams(search).get('mobile')==='1'))return false;
+ if(!detail||typeof detail!=='object'||Array.isArray(detail))return false;
+ const keys=Reflect.ownKeys(detail);
+ return keys.length===1&&keys[0]==='version'&&(detail as {version:unknown}).version===MOBILE_BOOKMARK_VERSION;
 }
 
 /** Keep only existing destination options; never carry an account or credential in the URL. */

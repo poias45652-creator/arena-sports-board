@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
+import {build} from 'esbuild';
 
 // Exercise the real component handlers and effects without a browser, live
 // provider, or CAPTCHA. This small hook renderer exposes JSX event handlers;
@@ -33,6 +34,8 @@ const BrowserLogin = (await import(moduleUrl(replaceImports(compile('app/login/t
 const navigation = moduleUrl(replaceImports(compile('lib/admin-navigation.ts'), {
   './sport-navigation':moduleUrl('export const leaguePageHref=league=>"/?league="+league;'),
 }));
+const entryBundle=await build({entryPoints:['app/login/tz-mobile-entry.ts'],bundle:true,write:false,platform:'node',format:'esm',target:'node24',logLevel:'silent'});
+const versionModule=moduleUrl(readFileSync(new URL('../tz-login-bookmark/mobile-version.js',import.meta.url),'utf8'));
 const LoginPage = (await import(moduleUrl(replaceImports(
   compile('app/login/login-screen.tsx').replace(/import ['"]\.\/[^'"]+\.css['"];?/g,''), {
     ...commonImports,
@@ -46,7 +49,9 @@ const LoginPage = (await import(moduleUrl(replaceImports(
     './tz-handoff':moduleUrl('export default "TzHandoff";'),
     './tz-bookmark':moduleUrl('export default "TzBookmark"; export const BookmarkSetup="BookmarkSetup";'),
     './tz-mobile-bookmark':moduleUrl('export default "TzMobileBookmark"; export const MobileBookmarkSetup="MobileBookmarkSetup";'),
-    './tz-mobile-entry':moduleUrl(compile('app/login/tz-mobile-entry.ts')),
+    './tz-mobile-entry':moduleUrl(entryBundle.outputFiles[0].text),
+    '../../tz-login-bookmark/mobile-version.js':versionModule,
+    '@/tz-login-bookmark/mobile-version.js':versionModule,
     './tz-bookmark-controller':moduleUrl('export const PRODUCTION_TZ_BOOKMARK_ORIGIN="https://arena-sports-board.onrender.com";'),
     './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
   },
@@ -105,7 +110,7 @@ function setup(t,{timers=false,search=''}={}) {
   const listeners=new Map(),redirects=[];
   globalThis.window={
     location:{search,origin:'https://site.test',assign:path=>redirects.push(path)},setTimeout,clearTimeout,
-    innerWidth:1280,navigator:{userAgent:'desktop-fixture',maxTouchPoints:0},
+    innerWidth:1280,navigator:{userAgent:'desktop-fixture',maxTouchPoints:0},matchMedia:()=>({matches:false}),
     addEventListener(type,fn) { if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn); },
     removeEventListener(type,fn) { listeners.get(type)?.delete(fn); },
   };

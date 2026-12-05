@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
+import vm from 'node:vm';
+import {build} from 'esbuild';
+import {MOBILE_BOOKMARK_VERSION,MOBILE_BOOKMARK_CHECK_EVENT} from '../tz-login-bookmark/mobile-version.js';
 
 // Exercise the real component handlers and effects without a browser, live
 // provider, or CAPTCHA. This small hook renderer exposes JSX event handlers;
@@ -33,6 +36,8 @@ const HandoffLogin = (await import(moduleUrl(replaceImports(compile('app/login/t
 const navigation = moduleUrl(replaceImports(compile('lib/admin-navigation.ts'), {
   './sport-navigation':moduleUrl('export const leaguePageHref=league=>"/?league="+league;'),
 }));
+const entryBundle=await build({entryPoints:['app/login/tz-mobile-entry.ts'],bundle:true,write:false,platform:'node',format:'esm',target:'node24',logLevel:'silent'});
+const versionModule=moduleUrl(readFileSync(new URL('../tz-login-bookmark/mobile-version.js',import.meta.url),'utf8'));
 const LoginPage = (await import(moduleUrl(replaceImports(
   compile('app/login/login-screen.tsx').replace(/import ['"]\.\/[^'"]+\.css['"];?/g,''), {
     ...commonImports,
@@ -46,7 +51,9 @@ const LoginPage = (await import(moduleUrl(replaceImports(
     './tz-handoff':moduleUrl('export default "TzHandoff";'),
     './tz-bookmark':moduleUrl('export default "TzBookmark"; export const BookmarkSetup="BookmarkSetup";'),
     './tz-mobile-bookmark':moduleUrl('export default "TzMobileBookmark"; export const MobileBookmarkSetup="MobileBookmarkSetup";'),
-    './tz-mobile-entry':moduleUrl(compile('app/login/tz-mobile-entry.ts')),
+    './tz-mobile-entry':moduleUrl(entryBundle.outputFiles[0].text),
+    '../../tz-login-bookmark/mobile-version.js':versionModule,
+    '@/tz-login-bookmark/mobile-version.js':versionModule,
     './tz-bookmark-controller':moduleUrl('export const PRODUCTION_TZ_BOOKMARK_ORIGIN="https://arena-sports-board.onrender.com";'),
     './use-login-viewport':moduleUrl('export const useLoginViewport=()=>null;'),
   },
@@ -96,19 +103,26 @@ function nodes(tree) {
   if (!tree||typeof tree!=='object') return [];
   return [tree,...nodes(tree.props?.children)];
 }
+const artifact=readFileSync(new URL('../app/login/tz-mobile-bookmark-data.ts',import.meta.url),'utf8');
+const bookmarklet=JSON.parse(artifact.match(/export const PRODUCTION_MOBILE_BOOKMARKLET_URL = (.*);\n$/)[1]);
+const program=decodeURIComponent(bookmarklet.slice('javascript:'.length));
+const runStoredBookmark=()=>vm.runInNewContext(program,{window,document:new Proxy({},{get(){throw Error('Preparation must not access document data');}}),URLSearchParams});
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const ATTEMPT='a'.repeat(64),PAIR_SECRET='b'.repeat(64);
 const session=()=>({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,username:'fixture-tz',expiresAt:Date.now()+10_000});
 const callbacks=(overrides={})=>({onComplete:assert.fail,onCancel:assert.fail,onError:assert.fail,...overrides});
-function setup(t,{timers=false,search='',mobile=false}={}) {
+function setup(t,{timers=false,search='',mobile=false,standalone=false,displayStandalone=false}={}) {
   const original={fetch:globalThis.fetch,window:globalThis.window,harness:globalThis.__tzHandoffUiHarness,mobile:globalThis.__tzHandoffUiMobile};
   globalThis.__tzHandoffUiMobile=mobile;
   const listeners=new Map(),redirects=[],copied=[],storage=new Map();
   globalThis.window={
     location:{search,pathname:'/login',href:'https://site.test/login'+search,protocol:'https:',origin:'https://site.test',assign:path=>redirects.push(path),replace:path=>redirects.push(path)},setTimeout,clearTimeout,
     innerWidth:mobile?393:1280,
+    CustomEvent:class {constructor(type,options){this.type=type;this.detail=options.detail;}},
+    dispatchEvent:event=>{listeners.get(event.type)?.forEach(fn=>fn(event));return true;},
+    matchMedia:query=>({matches:displayStandalone&&query==='(display-mode: standalone)'}),
     sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},
-    navigator:{userAgent:'fixture',maxTouchPoints:0,clipboard:{writeText:async value=>{copied.push(value);}}},
+    navigator:{userAgent:'fixture',maxTouchPoints:0,standalone,clipboard:{writeText:async value=>{copied.push(value);}}},
     addEventListener(type,fn) { if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn); },
     removeEventListener(type,fn) { listeners.get(type)?.delete(fn); },
   };
@@ -227,9 +241,9 @@ test('pagehide cancels and back-forward restoration clears the old pairing',asyn
   assert.deepEqual(calls,['DELETE']);assert.equal(message,'登入配對已中斷，請重新開始。');ui.unmount();
 });
 
-async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',mobile=false,mobileEntry=false,search='',timers=false,completeCaptcha=true,confirmReady=true,prefill,storageUnavailable=false}={}) {
-  const browser=setup(t,{mobile,timers,search}),calls=[];
-  window.location.origin=origin;window.location.pathname=mobileEntry?'/login/mobile':'/login';window.location.href=origin+window.location.pathname+search;window.top=window;
+async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled=false,startResult,postHandler,origin='https://arena-sports-board.onrender.com',mobile=false,mobileEntry=false,search='',timers=false,completeCaptcha=true,confirmReady=true,prefill,storageUnavailable=false,subframe=false,standalone=false,displayStandalone=false}={}) {
+  const browser=setup(t,{mobile,timers,search,standalone,displayStandalone}),calls=[];
+  window.location.origin=origin;window.location.pathname=mobileEntry?'/login/mobile':'/login';window.location.href=origin+window.location.pathname+search;window.top=subframe?{}:window;
   if(prefill)for(const [key,value] of Object.entries(prefill))browser.storage.set(key,value);
   if(storageUnavailable)Object.defineProperty(window,'sessionStorage',{get(){throw Error('blocked storage');}});
   globalThis.fetch=async(path,options={})=>{
@@ -248,8 +262,8 @@ async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled
   const ui=renderer(LoginPage,{mobileEntry});ui.render();await flush();
   if(username!==null)nodes(ui.render()).find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:username}});
   ui.render();await flush();let tree=nodes(ui.render());
+  if(confirmReady&&mobileEntry){runStoredBookmark();tree=nodes(ui.render());}
   if(completeCaptcha)for(const node of tree.filter(node=>node.type==='TurnstileWidget'))node.props.onToken(node.props.source==='tz'?'official-captcha-fixture':'site-captcha-fixture');
-  if(confirmReady)tree.find(node=>node.type==='input'&&node.props.type==='checkbox')?.props.onChange({target:{checked:true}});
   const password=tree.find(node=>node.type==='Input'&&node.props.id==='login-password');
   if(password)password.props.onChange({target:{value:'password-fixture'}});
   tree=nodes(ui.render());
@@ -333,13 +347,75 @@ test('the mobile setup restores only the supplied account and forces mobile pair
   assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzBookmark'),false);page.ui.unmount();
 });
 
-test('mobile setup cannot create a pairing before Safari and bookmark readiness is confirmed',async t=>{
+test('mobile setup cannot expose CAPTCHA or create a pairing before the actual saved bookmark check',async t=>{
   const page=await preparedPage(t,{mobileEntry:true,confirmReady:false});
   assert.equal(page.tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+  assert.equal(page.tree.some(node=>node.type==='TurnstileWidget'),false);
+  assert.equal(page.tree.some(node=>node.type==='input'&&node.props.type==='checkbox'),false);
   await page.submit();assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
 });
 
-test('the standalone mobile entry still requires the fresh site CAPTCHA before pairing',async t=>{
+test('old or malformed bookmark confirmations cannot unlock preparation; the actual current bookmark only unlocks CAPTCHA',async t=>{
+  const page=await preparedPage(t,{mobileEntry:true,confirmReady:false,completeCaptcha:false});
+  for(const detail of [null,{},[],{version:'test-version'},{version:'2026-12-04.1'},{version:MOBILE_BOOKMARK_VERSION,token:'untrusted'}]){
+    page.browser.emit(MOBILE_BOOKMARK_CHECK_EVENT,{detail});
+    const tree=nodes(page.ui.render());
+    assert.equal(tree.some(node=>node.type==='TurnstileWidget'),false);
+    await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  }
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  runStoredBookmark();
+  const tree=nodes(page.ui.render());
+  assert.equal(tree.filter(node=>node.type==='TurnstileWidget').length,1);
+  assert.ok(tree.some(node=>node.props.children==='正式書籤已確認'));
+  assert.equal(tree.some(node=>node.type==='TzMobileBookmark'),false);
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
+});
+
+for(const context of [{origin:'https://xingzhun-tz-handoff-test.onrender.com'},{origin:'https://evil.test'},{subframe:true}])test(`valid version events cannot unlock a foreign or framed mobile entry: ${JSON.stringify(context)}`,async t=>{
+  const page=await preparedPage(t,{mobileEntry:true,confirmReady:false,...context});
+  page.browser.emit(MOBILE_BOOKMARK_CHECK_EVENT,{detail:{version:MOBILE_BOOKMARK_VERSION}});
+  const tree=nodes(page.ui.render());
+  assert.equal(tree.some(node=>node.type==='TurnstileWidget'),false);
+  assert.equal(tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+  await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
+});
+
+for(const mode of [{standalone:true},{displayStandalone:true}])test(`the saved bookmark cannot unlock login in a home-screen app: ${JSON.stringify(mode)}`,async t=>{
+  const page=await preparedPage(t,{mobileEntry:true,...mode});
+  const tree=nodes(page.ui.render());
+  assert.equal(tree.some(node=>node.type==='TurnstileWidget'),false);
+  assert.ok(JSON.stringify(tree).includes('請先改用 Safari 開啟星準'));
+  assert.equal(tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+  await tree.find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);page.ui.unmount();
+});
+
+test('entering standalone mode after a valid check is rejected at submit without waiting for a focus event',async t=>{
+  const page=await preparedPage(t,{mobileEntry:true});
+  window.navigator.standalone=true;
+  await page.submit();
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  let tree=nodes(page.ui.render());assert.equal(tree.some(node=>node.type==='TurnstileWidget'),false);
+  window.navigator.standalone=false;page.browser.emit('focus');
+  tree=nodes(page.ui.render());assert.equal(tree.some(node=>node.type==='TurnstileWidget'),false);
+  runStoredBookmark();tree=nodes(page.ui.render());
+  assert.equal(tree.filter(node=>node.type==='TurnstileWidget').length,1);page.ui.unmount();
+});
+
+test('a bookmark check is not persisted into a newly opened mobile page',async t=>{
+  const first=await preparedPage(t,{mobileEntry:true});
+  assert.equal(first.tree.filter(node=>node.type==='TurnstileWidget').length,1);
+  const prefill=Object.fromEntries(first.browser.storage);first.ui.unmount();
+  const next=await preparedPage(t,{mobileEntry:true,confirmReady:false,prefill});
+  assert.equal(next.tree.some(node=>node.type==='TurnstileWidget'),false);
+  assert.equal(next.tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
+  next.ui.unmount();
+});
+
+test('the mobile entry still requires a fresh site CAPTCHA after the bookmark version is confirmed',async t=>{
   const page=await preparedPage(t,{mobileEntry:true,completeCaptcha:false});
   assert.equal(page.tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
   await page.submit();
@@ -347,7 +423,7 @@ test('the standalone mobile entry still requires the fresh site CAPTCHA before p
   assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
 });
 
-test('mobile cancellation returns to the same setup and a new attempt requires a fresh CAPTCHA',async t=>{
+test('mobile cancellation retains the bookmark check and a new attempt requires only a fresh CAPTCHA',async t=>{
   const page=await preparedPage(t,{mobileEntry:true});
   await page.submit();
   const handoff=nodes(page.ui.render()).find(node=>node.type==='TzMobileBookmark');
