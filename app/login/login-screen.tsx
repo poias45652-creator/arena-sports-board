@@ -15,7 +15,7 @@ import {PRODUCTION_TZ_BOOKMARK_ORIGIN} from './tz-bookmark-controller';
 import './cover.css';
 import {useLoginViewport} from './use-login-viewport';
 import {Input} from '@/components/ui/input';
-import {acceptsMobileBookmarkCheck,forgetMobileBookmarkSetup,isMobileLoginDevice,isStandaloneMobileLogin,mobileLoginHref,readMobileBookmarkSetup,rememberMobileBookmarkSetup,takeMobileLoginUsername} from './tz-mobile-entry';
+import {acceptsMobileBookmarkCheck,forgetMobileBookmarkSetup,isAppleMobileDevice,isMobileLoginDevice,isStandaloneMobileLogin,mobileLoginHref,mobileSafariLoginHref,readMobileBookmarkSetup,rememberMobileBookmarkSetup,takeMobileLoginUsername} from './tz-mobile-entry';
 import {MOBILE_BOOKMARK_CHECK_EVENT} from '@/tz-login-bookmark/mobile-version.js';
 // Only close the unused window we reserved; never a TZ page or a user-navigated tab.
 function closeUnusedMobilePopup(popup:Window|null){
@@ -38,7 +38,9 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const [mobileBookmarkChecked,setMobileBookmarkChecked]=useState(false);
  const [mobileStandalone,setMobileStandalone]=useState(false);
  const [entryLink,setEntryLink]=useState(PRODUCTION_TZ_BOOKMARK_ORIGIN+'/login?mobile=1');
- const [entryCopyMessage,setEntryCopyMessage]=useState('');
+ const [safariEntryLink,setSafariEntryLink]=useState(mobileSafariLoginHref(new URLSearchParams()));
+ const [appleMobile,setAppleMobile]=useState(false);
+ const [safariJumpRequested,setSafariJumpRequested]=useState(false);
  const [handoffMobile,setHandoffMobile]=useState(false);
  const [launchPopup,setLaunchPopup]=useState<Window|null>(null);
  const reservedPopup=useRef<Window|null>(null);
@@ -85,6 +87,8 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
   setMobileDevice(isMobileLoginDevice(window));
   setForcedMobile(params.get('mobile')==='1');
   setEntryLink(PRODUCTION_TZ_BOOKMARK_ORIGIN+mobileLoginHref(params));
+  setSafariEntryLink(mobileSafariLoginHref(params));
+  setAppleMobile(isAppleMobileDevice(window));
   if(mobileEntry){
    const saved=takeMobileLoginUsername(window);
    if(saved)setUsername(saved);
@@ -169,18 +173,15 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    if(mounted.current&&generation===loginGeneration.current)await finishLogin(d);
   }catch(e){closeUnusedMobilePopup(popup);if(mounted.current&&generation===loginGeneration.current)resetLogin(e instanceof Error&&!['TypeError','SyntaxError','AbortError','TimeoutError'].includes(e.name)?e.message:'登入連線未完成，請重新嘗試。');}
  }
- async function copyEntryLink(){
-  try{
-   if(!navigator.clipboard?.writeText)throw new Error('manual_copy');
-   await navigator.clipboard.writeText(entryLink);
-   setEntryCopyMessage('已複製手機登入連結。請切換到 Safari，貼上網址開啟。');
-  }catch{setEntryCopyMessage('請長按下方連結，選「複製連結」，再貼到 Safari 開啟。');}
- }
- const mobileBrowserNotice=mobileHandoffSetup&&!mobileEntry&&<div aria-label="手機登入準備" className="space-y-3 text-sm leading-6 text-slate-300">
-  <p>首次存好書籤後，按「前往 TZ 登入」就會自動開啟。請全程使用同一個 Safari。</p>
-  <Button type="button" variant="outline" onClick={()=>void copyEntryLink()} className="min-h-11 w-full border-[#b89350]/60 bg-transparent text-[#f4d58f] hover:bg-white/10">複製正式登入連結</Button>
-  <p role="status" aria-live="polite" className="text-[#f4d58f]">{entryCopyMessage}</p>
-  {(mobileStandalone||entryCopyMessage)&&<a href={entryLink} className="block break-all underline underline-offset-4">{entryLink}</a>}
+ const mobileBrowserJump=!busy&&!handoffLogin&&<div className="space-y-3">
+  <Button asChild className="min-h-12 w-full bg-[#d7ad59] px-4 text-base font-bold text-slate-950 hover:bg-[#edc77d]">
+   <a href={appleMobile?safariEntryLink:entryLink} onClick={()=>setSafariJumpRequested(true)} aria-describedby="mobile-browser-jump-help">{appleMobile?'用 Safari 開啟星準':'開啟手機登入頁'}<span aria-hidden="true"> ↗</span></a>
+  </Button>
+  <p id="mobile-browser-jump-help" role="status" aria-live="polite" className="text-sm leading-6 text-slate-300">{appleMobile?(safariJumpRequested?'若尚未跳轉，請點目前 App 的指南針圖示，或選單中的「在 Safari 開啟」。':'點一下開啟 Safari；若系統詢問是否開啟，請選「開啟」。已在 Safari 可直接往下登入。'):'請在完整瀏覽器開啟此頁，再開始登入。'}</p>
+ </div>;
+ const mobileBrowserNotice=mobileHandoffSetup&&!mobileEntry&&!busy&&<div aria-label="手機登入準備" className="space-y-3 text-sm leading-6 text-slate-300">
+  {mobileBrowserJump}
+  <p>請先在 Safari 開啟星準，再開始 TZ 登入。開啟 TZ 後請留在同一個瀏覽器。</p>
  </div>;
  const loginForm=<form onSubmit={submit} className="space-y-4" hidden={(mobileFlow||handoffMobile)&&!!handoffLogin}><label className="block">{mobileEntry?'本次登入帳號':'帳號'}<Input autoComplete="username" value={username} onChange={e=>{clearReservedPopup();loginGeneration.current++;submitLock.current=false;setBrowserLogin(null);setHandoffLogin(null);setBusy(false);setError('');setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{mobileFlow&&usesExternalLogin&&<p className="text-sm leading-6 text-slate-300">密碼與人機驗證都在 TZ 官方頁面完成。登入後接回你的星準會員權限。</p>}{!usesExternalLogin&&!mobileHandoffSetup&&<div>
   <label htmlFor="login-password" className="block">密碼</label>
@@ -192,7 +193,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
   </div>
 </div>}{mobileHandoffSetup?(!mobileBookmarkChecked&&<MobileBookmarkSetup supported={bookmarkSupported} disabled={busy}/>):usesHandoffLogin&&<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>}{mobileHandoffSetup&&<div role="status" aria-live="polite" className="space-y-2 rounded-lg border border-[#b89350]/40 p-4 text-base leading-7 text-slate-100">
  <p className="font-semibold text-[#f4d58f]">{mobileStandalone?'請先改用 Safari 開啟星準':mobileBookmarkChecked?'正式書籤已確認':'尚未確認正式書籤'}</p>
- <p className="text-sm leading-6 text-slate-300">{mobileStandalone?'目前是主畫面 App 模式，無法開始這次登入。請複製本頁的正式登入連結，到 Safari 開啟後再確認書籤。':mobileBookmarkChecked?'按「前往 TZ 登入」，在 TZ 點一次書籤並完成驗證，成功後自動返回星準。':'儲存後留在本頁，從 Safari 書籤清單點一次「星準正式登入（手機版）」。此處顯示「正式書籤已確認」後才能繼續。'}</p>
+ <p className="text-sm leading-6 text-slate-300">{mobileStandalone?'目前是主畫面 App 模式。請按上方按鈕，改用完整瀏覽器開啟星準，再確認書籤與開始登入。':mobileBookmarkChecked?'按「前往 TZ 登入」，在 TZ 點一次書籤並完成驗證，成功後自動返回星準。':'儲存後留在本頁，從 Safari 書籤清單點一次「星準正式登入（手機版）」。此處顯示「正式書籤已確認」後才能繼續。'}</p>
  {mobileBookmarkChecked&&!mobileStandalone&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{forgetMobileBookmarkSetup(window);setMobileBookmarkChecked(false);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} className="min-h-11 border-[#b89350]/50 bg-transparent text-slate-300 hover:bg-white/10">重新設定書籤</Button>}
  </div>}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&!mobilePreparationPending&&!emptyMobileAccount&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&<p>正在讀取登入設定，若久未完成請重新整理。</p>}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending||mobilePreparationPending||emptyMobileAccount||(usesHandoffLogin&&!bookmarkSupported)}>{busy?phase:mobileHandoffSetup?(mobileStandalone?'請先用 Safari 開啟':!mobileBookmarkChecked?'請先確認正式書籤':emptyMobileAccount?'請輸入 TZ 帳號':'前往 TZ 登入'):usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form>;
  if(mobileEntry)return <main className="xz-mobile-entry min-h-screen bg-[#07101b] px-5 pb-10 pt-8 text-slate-100">
@@ -204,10 +205,8 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    <section className="space-y-5 py-8" aria-labelledby="mobile-entry-title">
     <p className="text-sm font-semibold tracking-widest text-[#e7c478]">手機免安裝入口</p>
     <h1 id="mobile-entry-title" className="text-4xl font-black leading-snug sm:text-5xl">{mobileBookmarkChecked?'書籤已就緒，':'首次存好書籤，'}<br/>{mobileBookmarkChecked?'直接前往登入。':'之後直接登入。'}</h1>
-    <p className="text-base leading-8 text-slate-300">請先在 Safari 開啟這個正式星準頁面。<br/>若目前在 App 內瀏覽，請現在就點指南針圖示，或複製此頁連結到 Safari。不要到了 TZ 才切換瀏覽器，否則會失去原星準連線。</p>
-    <Button type="button" variant="outline" onClick={()=>void copyEntryLink()} className="min-h-11 border-[#b89350]/60 bg-transparent px-4 text-base text-[#f4d58f] hover:bg-white/10">複製手機登入連結</Button>
-    <p role="status" aria-live="polite" className="text-sm leading-6 text-[#f4d58f]">{entryCopyMessage}</p>
-    <a href={entryLink} className="block break-all text-sm text-slate-300 underline underline-offset-4">{entryLink}</a>
+    <p className="text-base leading-8 text-slate-300">請先按下方按鈕，在 Safari 開啟正式星準。<br/>之後在同一個 Safari 完成 TZ 登入，再自動返回星準。</p>
+    {mobileBrowserJump}
    </section>
    <section className="space-y-6 rounded-3xl border border-[#b89350]/60 bg-[#101e2e] p-5 shadow-xl sm:p-8" aria-labelledby="mobile-login-title">
     <div className="space-y-2"><p className="text-sm font-semibold text-[#e7c478]">{mobileBookmarkChecked?'已記住書籤設定':'首次確認正式書籤'}</p><h2 id="mobile-login-title" className="text-2xl font-bold">連接 TZ 登入</h2></div>

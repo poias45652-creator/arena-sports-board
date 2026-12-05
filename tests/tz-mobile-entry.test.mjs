@@ -10,7 +10,7 @@ const compile=path=>ts.transpileModule(readFileSync(new URL('../'+path,import.me
   compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
 }).outputText;
 const bundled=await build({entryPoints:['app/login/tz-mobile-entry.ts'],bundle:true,write:false,platform:'node',format:'esm',target:'node24',logLevel:'silent'});
-const {mobileLoginHref,isMobileLoginDevice,rememberMobileLoginUsername,takeMobileLoginUsername,isStandaloneMobileLogin,acceptsMobileBookmarkCheck,readMobileBookmarkSetup,rememberMobileBookmarkSetup,forgetMobileBookmarkSetup}=await import(moduleUrl(bundled.outputFiles[0].text));
+const {mobileLoginHref,mobileSafariLoginHref,isAppleMobileDevice,isMobileLoginDevice,rememberMobileLoginUsername,takeMobileLoginUsername,isStandaloneMobileLogin,acceptsMobileBookmarkCheck,readMobileBookmarkSetup,rememberMobileBookmarkSetup,forgetMobileBookmarkSetup}=await import(moduleUrl(bundled.outputFiles[0].text));
 const NOW=1_700_000_000_000;
 function storageWindow(){
   const data=new Map();
@@ -37,6 +37,31 @@ test('mobile destination retains existing routing only, excluding account and cr
   assert.deepEqual([...destination.searchParams.keys()].sort(),['admin','basketball','football','mobile','portal']);
   for(const key of ['portal','basketball','football','admin'])assert.equal(destination.searchParams.get(key),params.get(key));
   assert.equal(mobileLoginHref(new URLSearchParams()),'/login?mobile=1');
+});
+
+test('Safari app links always target the official mobile login and include only allowed destination options',()=>{
+  const query=new URLSearchParams({portal:'1',basketball:'league=KBL&view=analysis',football:'/?league=FOOTBALL&competition=hkg.1',admin:'/admin/accounts',username:'private-account',password:'private-password',token:'secret',pairSecret:'secret',url:'https://evil.test',redirect_uri:'https://evil.test',returnTo:'https://evil.test'});
+  const link=mobileSafariLoginHref(query),destination=new URL(link);
+  assert.equal(destination.protocol,'x-safari-https:');
+  assert.equal(destination.hostname,'arena-sports-board.onrender.com');
+  assert.equal(destination.username,'');assert.equal(destination.password,'');assert.equal(destination.port,'');
+  assert.equal(destination.pathname,'/login');assert.equal(destination.hash,'');
+  assert.deepEqual([...destination.searchParams.keys()].sort(),['admin','basketball','football','mobile','portal']);
+  for(const key of ['portal','basketball','football','admin'])assert.equal(destination.searchParams.get(key),query.get(key));
+  assert.equal(mobileSafariLoginHref(new URLSearchParams()),'x-safari-https://arena-sports-board.onrender.com/login?mobile=1');
+  assert.equal(link.includes('private-'),false);assert.equal(link.includes('secret'),false);assert.equal(link.includes('evil.test'),false);
+});
+
+test('Safari app links are offered for Apple mobile devices including desktop-mode iPad, not Android or Mac',()=>{
+  for(const [userAgent,maxTouchPoints,apple] of [
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)',5,true],
+    ['Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)',5,true],
+    ['Mozilla/5.0 (iPod touch; CPU iPhone OS 17_0 like Mac OS X)',1,true],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)',5,true],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)',0,false],
+    ['Mozilla/5.0 (Linux; Android 15)',5,false],
+    ['Mozilla/5.0 (Windows NT 10.0)',5,false],
+  ])assert.equal(isAppleMobileDevice({navigator:{userAgent,maxTouchPoints}}),apple,userAgent);
 });
 
 test('account transfer is one-use and expires without retaining authentication data',()=>{
