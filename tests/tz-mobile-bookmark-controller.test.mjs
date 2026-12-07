@@ -106,15 +106,6 @@ function fixture(t,{session={},ttl=180000,onRequest,onComplete,onState,popupBloc
 
 async function arm(f){f.controller.start();f.clickBookmark();await flush();assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');}
 
-function reservePopup(f){
-  f.popup.location.href='about:blank';f.popup.location.origin=APP;
-  const replace=f.popup.location.replace;
-  f.popup.location.replace=function(value){
-    replace.call(this,value);this.href=value;this.origin=new URL(value).origin;
-  };
-  return f.popup;
-}
-
 function runPreparationBookmark({origin=APP,pathname='/login/mobile',search='',subframe=false}={}){
   const events=[],observer=Object.freeze({attemptId:'existing-attempt'});
   const forbidden=name=>()=>{throw Error('preparation must not access '+name);};
@@ -205,10 +196,10 @@ test('a blocked popup keeps the deliberate start available without submitting or
   assert.equal(f.states.at(-1).phase,'ready');assert.match(f.states.at(-1).message,/彈出式視窗/);
 });
 
-test('a reserved blank popup is adopted without opening another window and completes the real bookmark protocol',async t=>{
-  const f=fixture(t),reserved=reservePopup(f);
-  f.controller.start(reserved);f.controller.start(reserved);
-  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[TZ+'/']);
+test('an open TZ tab is attached without opening or navigating another window and completes the real bookmark protocol',async t=>{
+  const f=fixture(t),opened=f.popup;
+  f.controller.start(opened);f.controller.start(opened);
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);
   assert.equal(f.states.at(-1).phase,'waiting');assert.equal(f.calls.length,0);
   f.clickBookmark();await flush();assert.equal(f.bookmarkPosts.at(-1)?.data.type,'armed');
   f.login();await flush();
@@ -218,19 +209,18 @@ test('a reserved blank popup is adopted without opening another window and compl
   assert.equal(f.opens.length,0);assert.equal(JSON.stringify(f.replacements).includes(SECRET),false);
 });
 
-test('the reserved popup is bound before navigation can immediately send its first handshake',async t=>{
-  const f=fixture(t),reserved=reservePopup(f);
-  reserved.location.replace=value=>{
-    assert.equal(value,TZ+'/');assert.equal(f.states.at(-1).phase,'waiting');
-    f.inject({channel:'xingzhun-tz-bookmark',version:1,source:'bookmark',type:'hello',clientNonce:'c'.repeat(32)});
-    assert.equal(f.ownerPosts.at(-1).data.type,'challenge');
-    assert.equal(f.ownerPosts.at(-1).target,TZ);
-    f.replacements.push(value);
-  };
-  f.controller.start(reserved);await flush();
-  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[TZ+'/']);
-  assert.equal(f.ownerPosts.filter(post=>post.data.type==='challenge').length,1);
-  assert.equal(f.calls.length,0);
+test('an open TZ tab can start even when Safari denies reads of its location',async t=>{
+  const f=fixture(t),location=f.popup.location;
+  let locationReads=0;
+  Object.defineProperty(f.popup,'location',{configurable:true,get(){locationReads++;throw Error('cross-origin location');}});
+  f.controller.start(f.popup);await flush();
+  assert.equal(locationReads,0);
+  assert.equal(f.states.at(-1).phase,'waiting');
+  assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);
+  f.inject({channel:'xingzhun-tz-bookmark',version:1,source:'bookmark',type:'hello',clientNonce:'c'.repeat(32)});
+  assert.equal(f.ownerPosts.at(-1).data.type,'challenge');
+  assert.equal(f.ownerPosts.at(-1).target,TZ);
+  Object.defineProperty(f.popup,'location',{value:location,writable:true});
 });
 
 for(const [name,change] of [
@@ -239,53 +229,39 @@ for(const [name,change] of [
   ['a closed popup',f=>{f.popup.closed=true;return f.popup;}],
   ['a missing opener',f=>{f.popup.opener=null;return f.popup;}],
   ['another opener',f=>{f.popup.opener={};return f.popup;}],
-  ['an existing TZ page',f=>{f.popup.location.href=TZ+'/';return f.popup;}],
-  ['another owner page',f=>{f.popup.location.href=APP+'/login';return f.popup;}],
-  ['a modified blank URL',f=>{f.popup.location.href='about:blank#other';return f.popup;}],
-  ['an unreadable location',f=>{Object.defineProperty(f.popup,'location',{get(){throw Error('cross-origin location');}});return f.popup;}],
-])test('reserved popup rejects '+name+' without navigation, messages or a replacement window',async t=>{
-  const f=fixture(t);reservePopup(f);const candidate=change(f);
+])test('attaching an open TZ tab rejects '+name+' without navigation, messages or a replacement window',async t=>{
+  const f=fixture(t);const candidate=change(f);
   f.controller.start(candidate);await flush();t.mock.timers.tick(2000);await flush();
   assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.deepEqual(f.navigations,[]);
   assert.equal(f.ownerPosts.length,0);assert.equal(f.calls.length,0);assert.equal(f.completed.length,0);
-  assert.equal(f.states.at(-1).phase,'ready');assert.match(f.states.at(-1).message,/預備的 TZ 分頁/);
+  assert.equal(f.states.at(-1).phase,'ready');assert.match(f.states.at(-1).message,/無法連接已開啟的 TZ 分頁/);
 });
 
-test('failed reserved-popup navigation cancels the attempt and never opens a second window',async t=>{
-  const f=fixture(t,{replaceThrows:true}),reserved=reservePopup(f);
-  f.controller.start(reserved);await flush();
-  assert.equal(f.opens.length,0);assert.equal(reserved.closed,true);
-  assert.equal(f.calls.filter(call=>call.method==='DELETE').length,1);
-  assert.equal(f.calls.some(call=>call.path.endsWith('/submit')||call.path.endsWith('/complete')),false);
-  assert.equal(f.completed.length,0);assert.match(f.failures.at(-1),/無法準備書籤登入/);
-  const count=f.calls.length;t.mock.timers.tick(200000);await flush();assert.equal(f.calls.length,count);
-});
-
-test('disposal before adopting a reserved popup leaves it untouched and cannot schedule a later navigation',async t=>{
-  const f=fixture(t),reserved=reservePopup(f);
-  f.controller.dispose(false);f.controller.start(reserved);t.mock.timers.tick(200000);await flush();
+test('disposal before attaching an open TZ tab leaves it untouched and cannot schedule a later navigation',async t=>{
+  const f=fixture(t),opened=f.popup;
+  f.controller.dispose(false);f.controller.start(opened);t.mock.timers.tick(200000);await flush();
   assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.equal(f.ownerPosts.length,0);
-  assert.equal(f.calls.length,0);assert.equal(reserved.closed,false);
+  assert.equal(f.calls.length,0);assert.equal(opened.closed,false);
 });
 
-test('synchronous disposal from the starting state prevents reserved-popup navigation and new timers',async t=>{
+test('synchronous disposal from the starting state prevents attachment and new timers',async t=>{
   let f;f=fixture(t,{onState:state=>{if(state.phase==='waiting')f.controller.dispose(false);}});
-  const reserved=reservePopup(f);f.controller.start(reserved);await flush();
+  const opened=f.popup;f.controller.start(opened);await flush();
   assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.equal(f.ownerPosts.length,0);
   assert.equal(f.owner.events.get('message')?.size||0,0);
   t.mock.timers.tick(200000);await flush();assert.equal(f.calls.length,0);
 });
 
-test('a reserved popup closing during start cancels before navigation',async t=>{
+test('an open TZ tab closing during attachment cancels the pairing',async t=>{
   let f;f=fixture(t,{onState:state=>{if(state.phase==='waiting')f.popup.closed=true;}});
-  const reserved=reservePopup(f);f.controller.start(reserved);await flush();
+  const opened=f.popup;f.controller.start(opened);await flush();
   assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.equal(f.ownerPosts.length,0);
   assert.equal(f.calls.filter(call=>call.method==='DELETE').length,1);assert.match(f.failures.at(-1),/分頁已關閉/);
 });
 
-test('expiry before adoption revokes the attempt without navigating the reserved popup',async t=>{
-  const f=fixture(t,{ttl:1000}),reserved=reservePopup(f);
-  t.mock.timers.tick(1000);await flush();f.controller.start(reserved);await flush();
+test('expiry before attachment revokes the attempt without navigating the open TZ tab',async t=>{
+  const f=fixture(t,{ttl:1000}),opened=f.popup;
+  t.mock.timers.tick(1000);await flush();f.controller.start(opened);await flush();
   assert.equal(f.opens.length,0);assert.deepEqual(f.replacements,[]);assert.equal(f.ownerPosts.length,0);
   assert.equal(f.calls.filter(call=>call.method==='DELETE').length,1);assert.equal(f.completed.length,0);
 });

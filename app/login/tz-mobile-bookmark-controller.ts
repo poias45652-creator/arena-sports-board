@@ -1,8 +1,8 @@
 import type {LoginResult} from './tz-browser-login';
 import type {TzHandoffSession} from './tz-handoff';
+import {openMobileTzPopup,TZ_ORIGIN} from './tz-mobile-entry';
 
 export const PRODUCTION_TZ_BOOKMARK_ORIGIN='https://arena-sports-board.onrender.com';
-const TZ_ORIGIN='https://www.tz6868.com',TZ_LOGIN=TZ_ORIGIN+'/';
 const ENDPOINT='/api/tz-handoff',CHANNEL='xingzhun-tz-bookmark';
 const HEX=/^[a-f0-9]{64}$/,NONCE=/^[a-f0-9]{32}$/;
 const validName=(value:unknown):value is string=>typeof value==='string'&&!!value.trim()&&value.length<=128&&!/[\x00-\x1f\x7f]/.test(value);
@@ -247,15 +247,13 @@ export function createTzMobileBookmarkController(options:Options){
     if(session.expiresAt<=now()){void cancel('登入連線已逾時，請重新開始。');return;}
     let popup:Window|null=null;
     if(preopenedPopup!==undefined){
-      // Only adopt the blank window reserved by the owner's original click.
-      // Never repurpose another tab or accept an already-navigated TZ window.
+      // Use only the handle opened by the login click. The TZ document is
+      // cross-origin. Its origin and window identity are checked on messages.
       try{
-        if(preopenedPopup&&preopenedPopup!==win&&!preopenedPopup.closed&&preopenedPopup.opener===win&&preopenedPopup.location.href==='about:blank')popup=preopenedPopup;
+        if(preopenedPopup&&preopenedPopup!==win&&!preopenedPopup.closed&&preopenedPopup.opener===win)popup=preopenedPopup;
       }catch{}
-      if(!popup){update('ready','預備的 TZ 分頁已關閉或變更，請按下方按鈕重新開啟。');return;}
-    }else{
-      try{popup=win.open(TZ_LOGIN,'_blank');}catch{}
-    }
+      if(!popup){update('ready','無法連接已開啟的 TZ 分頁，請按下方按鈕重新開啟。');return;}
+    }else popup=openMobileTzPopup(win);
     if(!popup){update('ready','Safari 未開啟 TZ，請用 Safari 開啟星準並允許彈出式視窗後再試。');return;}
     try{
       const ownerNonce=Array.from(win.crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -263,9 +261,7 @@ export function createTzMobileBookmarkController(options:Options){
       update('waiting','請在新開的 TZ 分頁點「星準正式登入（手機版）」書籤。');
       if(!live(version)||job!==target)return;
       pollTimer=later(()=>void poll(version),2000);watchPopup(target,version);
-      // Bind the window and start listening before its first TZ page can run.
-      if(preopenedPopup!==undefined&&live(version)&&job===target)popup.location.replace(TZ_LOGIN);
-    }catch{try{popup.close();}catch{}void cancel('無法準備書籤登入，請重新開始登入。');}
+    }catch{void cancel('無法準備書籤登入，請重新開始登入。');}
   }
   function onPageHide(){
     if(stopped||settled)return;

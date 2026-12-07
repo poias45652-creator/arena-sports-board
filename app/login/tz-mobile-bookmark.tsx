@@ -78,7 +78,7 @@ export default function TzMobileBookmark({session,onComplete,onCancel,onError,in
     });
     current.current=controller;
     setLaunchPending(!!preopenedPopup);
-    // Defer until the committed mount so StrictMode cannot navigate the reserved tab twice.
+    // Defer until the committed mount so StrictMode cannot attach to the TZ tab twice.
     const launchTimer=preopenedPopup?window.setTimeout(()=>{
       if(!disposed){controller.start(preopenedPopup);setLaunchPending(false);}
     },0):null;
@@ -105,7 +105,7 @@ export default function TzMobileBookmark({session,onComplete,onCancel,onError,in
         <li>看到「星準｜已就緒」後，完成驗證並登入。</li>
       </ol>
       {state.phase==='ready'&&!launchPending&&<Button type="button" onClick={()=>current.current?.start()} className="min-h-11 w-full bg-[#d7ad59] text-base font-semibold text-slate-950 hover:bg-[#edc77d]">開啟 TZ 並登入</Button>}
-      <p role="status" aria-live="polite" className="rounded-lg bg-white/5 p-3 text-sm leading-6 text-slate-200">{launchPending?'正在開啟 TZ…':state.message}</p>
+      <p role="status" aria-live="polite" className="rounded-lg bg-white/5 p-3 text-sm leading-6 text-slate-200">{launchPending?'正在連接 TZ 分頁…':state.message}</p>
       <p className="text-sm leading-6 text-slate-300">成功後會自動返回星準。請保留這個分頁。</p>
       <details className="text-xs leading-5 text-slate-400"><summary className="min-h-11 cursor-pointer py-3">登入遇到問題？</summary><p>請在 3 分鐘內完成。若 TZ 已登入，請先登出再重試；若沒有自動返回，請回這個分頁查看結果。</p></details>
   </>;

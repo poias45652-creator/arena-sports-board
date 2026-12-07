@@ -15,12 +15,8 @@ import {PRODUCTION_TZ_BOOKMARK_ORIGIN} from './tz-bookmark-controller';
 import './cover.css';
 import {useLoginViewport} from './use-login-viewport';
 import {Input} from '@/components/ui/input';
-import {acceptsMobileBookmarkCheck,forgetMobileBookmarkSetup,isAppleMobileDevice,isMobileLoginDevice,isStandaloneMobileLogin,mobileLoginHref,mobileSafariLoginHref,readMobileBookmarkSetup,rememberMobileBookmarkSetup,takeMobileLoginUsername} from './tz-mobile-entry';
+import {acceptsMobileBookmarkCheck,forgetMobileBookmarkSetup,isAppleMobileDevice,isMobileLoginDevice,isStandaloneMobileLogin,mobileLoginHref,mobileSafariLoginHref,openMobileTzPopup,readMobileBookmarkSetup,rememberMobileBookmarkSetup,takeMobileLoginUsername} from './tz-mobile-entry';
 import {MOBILE_BOOKMARK_CHECK_EVENT} from '@/tz-login-bookmark/mobile-version.js';
-// Only close the unused window we reserved; never a TZ page or a user-navigated tab.
-function closeUnusedMobilePopup(popup:Window|null){
- try{if(popup&&popup!==window&&!popup.closed&&popup.opener===window&&popup.location.href==='about:blank')popup.close();}catch{}
-}
 function memberDestination(){
  const football=new URLSearchParams(window.location.search).get('football');
  if(football && football.startsWith('/') && !football.startsWith('//')){
@@ -44,7 +40,6 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const [safariJumpRequested,setSafariJumpRequested]=useState(false);
  const [handoffMobile,setHandoffMobile]=useState(false);
  const [launchPopup,setLaunchPopup]=useState<Window|null>(null);
- const reservedPopup=useRef<Window|null>(null);
  const [showPassword,setShowPassword]=useState(false);
  const [tzBrowserLoginEnabled,setTzBrowserLoginEnabled]=useState(false);
  const [browserLogin,setBrowserLogin]=useState<BrowserLoginSession|null>(null);
@@ -122,10 +117,10 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    displayMode?.removeEventListener?.('change',updateBrowserMode);
   };
  },[mobileFlow]);
- useEffect(()=>{mounted.current=true;setBookmarkSupported(window===window.top&&window.location.origin===PRODUCTION_TZ_BOOKMARK_ORIGIN);let disposed=false;const params=new URLSearchParams(window.location.search);const reason=params.get('reason');if(reason==='tz-expired')setError('授權已失效，請重新登入取得新授權。');fetch('/api/session').then(r=>r.json()).then(d=>{if(disposed)return;if(typeof d.turnstileRequired==='boolean')setRequired(d.turnstileRequired);if(typeof d.turnstileSiteKey==='string')setSiteKey(d.turnstileSiteKey);setTzHandoffLoginEnabled(d.tzHandoffLoginEnabled===true);setTzBrowserLoginEnabled(d.tzBrowserLoginEnabled===true);if(d.signedIn)setUsername(current=>current||d.username);}).catch(()=>{});return()=>{disposed=true;mounted.current=false;loginGeneration.current++;closeUnusedMobilePopup(reservedPopup.current);reservedPopup.current=null;};},[]);
- function clearReservedPopup(){closeUnusedMobilePopup(reservedPopup.current);reservedPopup.current=null;setLaunchPopup(null);}
- function resetLogin(message=''){clearReservedPopup();submitLock.current=false;setBrowserLogin(null);setHandoffLogin(null);setError(message);setBusy(false);setSiteCaptcha({scope:'',token:''});setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);}
- async function finishLogin(d:LoginResult){clearReservedPopup();setBrowserLogin(null);setHandoffLogin(null);setPhase('登入中…');const query=new URLSearchParams(window.location.search);
+ useEffect(()=>{mounted.current=true;setBookmarkSupported(window===window.top&&window.location.origin===PRODUCTION_TZ_BOOKMARK_ORIGIN);let disposed=false;const params=new URLSearchParams(window.location.search);const reason=params.get('reason');if(reason==='tz-expired')setError('授權已失效，請重新登入取得新授權。');fetch('/api/session').then(r=>r.json()).then(d=>{if(disposed)return;if(typeof d.turnstileRequired==='boolean')setRequired(d.turnstileRequired);if(typeof d.turnstileSiteKey==='string')setSiteKey(d.turnstileSiteKey);setTzHandoffLoginEnabled(d.tzHandoffLoginEnabled===true);setTzBrowserLoginEnabled(d.tzBrowserLoginEnabled===true);if(d.signedIn)setUsername(current=>current||d.username);}).catch(()=>{});return()=>{disposed=true;mounted.current=false;loginGeneration.current++;};},[]);
+ function clearLaunchPopup(){setLaunchPopup(null);}
+ function resetLogin(message=''){clearLaunchPopup();submitLock.current=false;setBrowserLogin(null);setHandoffLogin(null);setError(message);setBusy(false);setSiteCaptcha({scope:'',token:''});setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);}
+ async function finishLogin(d:LoginResult){clearLaunchPopup();setBrowserLogin(null);setHandoffLogin(null);setPhase('登入中…');const query=new URLSearchParams(window.location.search);
  const landing=loginLandingPage(query,d);
  if(landing){window.location.assign(landing);return;}
  if(d.accessMode==='view_only'){window.location.assign(memberDestination());return;}
@@ -147,11 +142,9 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
   try{
    const mobileHandoff=usesHandoffLogin&&(mobileFlow||isMobileLoginDevice(window));
    if(mobileHandoff){
-    // Reserve within the original click, before the server request consumes user activation.
-    try{popup=window.open('about:blank','_blank');}catch{}
-    if(!popup)throw new Error('Safari 未能開啟 TZ 分頁。請允許此網站的彈出式視窗，再按「前往 TZ 登入」。');
-    reservedPopup.current=popup;
-    try{popup.document.title='星準｜正在開啟 TZ';popup.document.body.textContent='正在連接星準，稍後會自動開啟 TZ 登入頁。';}catch{}
+    // Start the real navigation while Safari still has the user's click.
+    popup=openMobileTzPopup(window);
+    if(!popup)throw new Error('瀏覽器未能開啟 TZ 分頁。請允許星準開啟彈出式視窗，再按「前往 TZ 登入」。');
    }
    const requestStarted=mobileHandoff?performance.now():0;
    const r=await fetch(usesHandoffLogin?(mobileHandoff?'/api/tz-handoff?mobile=1':'/api/tz-handoff'):usesBrowserLogin?'/api/tz-browser-login':portal?'/api/session?portal=1':'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(usesBrowserLogin?40000:25000)});
@@ -159,7 +152,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    if(usesHandoffLogin){
     const attemptId=typeof d.attemptId==='string'&&/^[0-9a-f]{64}$/.test(d.attemptId)?d.attemptId:'';
     const cancelStarted=()=>attemptId?fetch('/api/tz-handoff',{method:'DELETE',headers:{'X-TZ-Login-Attempt':attemptId},cache:'no-store',keepalive:true,signal:AbortSignal.timeout(10000)}).catch(()=>{}):Promise.resolve();
-    if(!mounted.current||generation!==loginGeneration.current){closeUnusedMobilePopup(popup);await cancelStarted();return;}
+    if(!mounted.current||generation!==loginGeneration.current){await cancelStarted();return;}
     let expiresAt=d.expiresAt;
     if(mobileHandoff){try{expiresAt=normalizeMobileHandoffExpiry(d,performance.now()-requestStarted,Date.now());}catch(error){await cancelStarted();throw error;}}
     if(!attemptId||typeof d.pairSecret!=='string'||!/^[0-9a-f]{64}$/.test(d.pairSecret)||!Number.isSafeInteger(expiresAt)||expiresAt<=Date.now()||expiresAt>Date.now()+180000){await cancelStarted();throw new Error('TZ 登入配對未能建立，請重新嘗試。');}
@@ -175,7 +168,10 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     setBrowserLogin({attemptId,username:account,viewUrl:viewUrl.href,expiresAt});setPhase('等待 TZ 驗證…');return;
    }
    if(mounted.current&&generation===loginGeneration.current)await finishLogin(d);
-  }catch(e){closeUnusedMobilePopup(popup);if(mounted.current&&generation===loginGeneration.current)resetLogin(e instanceof Error&&!['TypeError','SyntaxError','AbortError','TimeoutError'].includes(e.name)?e.message:'登入連線未完成，請重新嘗試。');}
+  }catch(e){if(mounted.current&&generation===loginGeneration.current){
+    const message=e instanceof Error&&!['TypeError','SyntaxError','AbortError','TimeoutError'].includes(e.name)?e.message:'登入連線未完成，請重新嘗試。';
+    resetLogin(popup?message+' 若 TZ 分頁已開啟，請先關閉該分頁，再從星準重試。':message);
+   }}
  }
  const mobileBrowserJump=!busy&&!handoffLogin&&<div className="space-y-3">
   <Button asChild className="min-h-12 w-full bg-[#d7ad59] px-4 text-base font-bold text-slate-950 hover:bg-[#edc77d]">
@@ -183,7 +179,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
   </Button>
   <p id="mobile-browser-jump-help" role="status" aria-live="polite" className="text-sm leading-6 text-slate-300">{appleMobile?(safariJumpRequested?'若尚未跳轉，請點目前 App 的指南針圖示，或選單中的「在 Safari 開啟」。':'若系統詢問是否開啟，請選「開啟」。'):'請在完整瀏覽器開啟此頁，再開始登入。'}</p>
  </div>;
- const loginForm=<form onSubmit={submit} className="space-y-4" hidden={((mobileFlow||handoffMobile)&&!!handoffLogin)||(mobileHandoffSetup&&currentMobileStep!==3)}><label className="block">{mobileHandoffSetup?'TZ 帳號':'帳號'}<Input autoComplete="username" placeholder={mobileHandoffSetup?'輸入你的 TZ 帳號':undefined} value={username} onChange={e=>{clearReservedPopup();loginGeneration.current++;submitLock.current=false;setBrowserLogin(null);setHandoffLogin(null);setBusy(false);setError('');setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{mobileFlow&&usesExternalLogin&&<p className="text-sm leading-6 text-slate-300">密碼與驗證會在 TZ 完成，登入後自動回到星準。</p>}{!usesExternalLogin&&!mobileHandoffSetup&&<div>
+ const loginForm=<form onSubmit={submit} className="space-y-4" hidden={((mobileFlow||handoffMobile)&&!!handoffLogin)||(mobileHandoffSetup&&currentMobileStep!==3)}><label className="block">{mobileHandoffSetup?'TZ 帳號':'帳號'}<Input autoComplete="username" placeholder={mobileHandoffSetup?'輸入你的 TZ 帳號':undefined} value={username} onChange={e=>{clearLaunchPopup();loginGeneration.current++;submitLock.current=false;setBrowserLogin(null);setHandoffLogin(null);setBusy(false);setError('');setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{mobileFlow&&usesExternalLogin&&<p className="text-sm leading-6 text-slate-300">密碼與驗證會在 TZ 完成，登入後自動回到星準。</p>}{!usesExternalLogin&&!mobileHandoffSetup&&<div>
   <label htmlFor="login-password" className="block">密碼</label>
   <div className="relative">
     <Input id="login-password" type={showPassword?'text':'password'} className="pr-12 [&::-ms-reveal]:hidden" autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={password} onChange={e=>setPassword(e.target.value)} required maxLength={256} disabled={busy}/>
