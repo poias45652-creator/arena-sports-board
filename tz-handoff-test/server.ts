@@ -151,6 +151,9 @@ export function createTestApp(config:TestConfig,{fetcher=fetch,assetRoot=new URL
   if(path==='/bookmark'&&mobile&&method==='GET')return new Response('手機登入已整合至正式星準，正在前往正式手機登入頁。',{
    status:303,headers:{...baseHeaders,'Content-Type':'text/plain; charset=utf-8',Location:'https://arena-sports-board.onrender.com/login?mobile=1'}
   });
+  // Test the launch independently of any account, pairing, or database state.
+  if(path==='/mobile-launch-test'&&method==='GET')return new Response("<!doctype html><html lang=\"zh-Hant\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>星準｜手機分頁測試</title><script src=\"/mobile-launch-test.js\" defer></script></head><body><main><h1>TZ 手機分頁測試</h1><p>請在 Safari 點下方按鈕。如果新分頁看到 TZ 登入畫面，就完成這次測試，不用輸入帳號密碼。</p><button id=\"launch\" type=\"button\">開啟 TZ 測試分頁</button><p id=\"status\" role=\"status\"></p></main></body></html>",{headers:{...baseHeaders,'Content-Type':'text/html; charset=utf-8'}});
+  if(path==='/mobile-launch-test.js'&&method==='GET')return new Response("document.getElementById('launch').addEventListener('click',()=>{\n let popup=null;\n try{popup=window.open('https://www.tz6868.com/','_blank');}catch{}\n document.getElementById('status').textContent=popup?'已要求 Safari 開啟 TZ。請查看新分頁。':'Safari 未開啟分頁。請確認是從 Safari 開啟此測試頁。';\n});",{headers:{...baseHeaders,'Content-Type':'text/javascript; charset=utf-8'}});
   if(path==='/health'&&method==='GET')return json({ok:true,testOnly:true});
   if(path==='/api/test-config'&&method==='GET')return json({username:config.username,officialUrl:'https://www.tz6868.com/login?id=login',expiresIn:180,testOnly:true});
   if(path==='/api/test-session'){
