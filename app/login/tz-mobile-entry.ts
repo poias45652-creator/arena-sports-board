@@ -1,5 +1,10 @@
 import {MOBILE_BOOKMARK_VERSION,MOBILE_BOOKMARK_OWNER_ORIGIN} from '@/tz-login-bookmark/mobile-version.js';
 
+export const TZ_ORIGIN='https://www.tz6868.com';
+export function openMobileTzPopup(win:Pick<Window,'open'>):Window|null{
+ try{return win.open(TZ_ORIGIN+'/', '_blank');}catch{return null;}
+}
+
 const ACCOUNT_KEY='xingzhun-mobile-login-account';
 const ACCOUNT_LIFETIME_MS=10*60*1000;
 const BOOKMARK_SETUP_KEY='xingzhun-mobile-bookmark-version';

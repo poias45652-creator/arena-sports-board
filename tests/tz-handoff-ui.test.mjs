@@ -350,21 +350,21 @@ test('the original mobile login uses its saved production bookmark and creates o
   assert.deepEqual(page.browser.redirects,['/platforms']);page.ui.unmount();
 });
 
-test('one mobile click reserves one blank popup before the request and passes that same window into the handoff',async t=>{
+test('one mobile click opens the official TZ URL directly before the request and passes that same window into the handoff',async t=>{
   let release;
   const page=await preparedPage(t,{mobile:true,postHandler:()=>new Promise(resolve=>{release=resolve;})});
   page.browser.timeline.length=0;
   const pending=page.submit(),duplicate=page.submit();
-  assert.deepEqual(page.browser.openings,[{url:'about:blank',target:'_blank'}]);
-  assert.deepEqual(page.browser.timeline,[{kind:'open',url:'about:blank',target:'_blank'},{kind:'request',path:'/api/tz-handoff?mobile=1',method:'POST'}]);
+  assert.deepEqual(page.browser.openings,[{url:'https://www.tz6868.com/',target:'_blank'}]);
+  assert.deepEqual(page.browser.timeline,[{kind:'open',url:'https://www.tz6868.com/',target:'_blank'},{kind:'request',path:'/api/tz-handoff?mobile=1',method:'POST'}]);
   const popup=page.browser.popups[0];
-  assert.equal(popup.opener,window);assert.equal(popup.location.href,'about:blank');
+  assert.equal(popup.opener,window);assert.equal(popup.location.href,'https://www.tz6868.com/');
   assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzMobileBookmark'),false);
   release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow:Date.now(),expiresAt:Date.now()+180000}));
   await Promise.all([pending,duplicate]);
   const handoff=nodes(page.ui.render()).find(node=>node.type==='TzMobileBookmark');
   assert.equal(handoff.props.preopenedPopup,popup);
-  assert.equal(page.browser.popups.length,1);assert.equal(popup.closeCount,0);
+  assert.equal(page.browser.popups.length,1);assert.equal(popup.closeCount,0);assert.deepEqual(popup.navigations,[]);
   assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
 });
 
@@ -380,7 +380,7 @@ for(const mode of ['blocked','throws'])test(`a ${mode} mobile popup prevents cre
   assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
 });
 
-for(const mode of ['http','network'])test(`a mobile pairing ${mode} failure closes its reserved blank window and allows a fresh retry`,async t=>{
+for(const mode of ['http','network'])test(`a mobile pairing ${mode} failure leaves the official TZ tab untouched and allows a fresh retry`,async t=>{
   let requestCount=0;
   const page=await preparedPage(t,{mobile:true,postHandler:()=>{
     if(++requestCount>1)return Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow:Date.now(),expiresAt:Date.now()+180000});
@@ -389,7 +389,7 @@ for(const mode of ['http','network'])test(`a mobile pairing ${mode} failure clos
   }});
   await page.submit();
   const popup=page.browser.popups[0],tree=nodes(page.ui.render());
-  assert.equal(popup.closeCount,1);assert.equal(popup.closed,true);
+  assert.equal(popup.closeCount,0);assert.equal(popup.closed,false);
   assert.equal(tree.some(node=>node.type==='TzMobileBookmark'),false);
   assert.ok(tree.some(node=>node.props.role==='alert'));
   assert.equal(tree.find(node=>node.type==='Button'&&node.props.type==='submit').props.disabled,true);
@@ -401,17 +401,17 @@ for(const mode of ['http','network'])test(`a mobile pairing ${mode} failure clos
   assert.equal(page.browser.popups.length,2);assert.equal(page.browser.popups[1].closeCount,0);
   const posts=page.calls.filter(call=>call.method==='POST');assert.equal(posts.length,2);
   assert.equal(JSON.parse(posts[1].body).turnstileToken,'fresh-after-failure');
-  page.ui.unmount();assert.equal(popup.closeCount,1);
+  page.ui.unmount();assert.equal(popup.closeCount,0);
 });
 
-test('unmount closes a pending reserved blank window and revokes any late mobile pairing',async t=>{
+test('unmount leaves the official TZ tab untouched and revokes any late mobile pairing',async t=>{
   let release;
   const page=await preparedPage(t,{mobile:true,postHandler:()=>new Promise(resolve=>{release=resolve;})});
   const pending=page.submit(),popup=page.browser.popups[0];page.ui.unmount();
-  assert.equal(popup.closeCount,1);
+  assert.equal(popup.closeCount,0);
   release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow:Date.now(),expiresAt:Date.now()+180000}));
   await pending;
-  assert.equal(popup.closeCount,1);
+  assert.equal(popup.closeCount,0);
   assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
   assert.equal(nodes(page.ui.render()).some(node=>node.type==='TzMobileBookmark'),false);
   assert.deepEqual(page.browser.redirects,[]);
@@ -421,7 +421,7 @@ for(const changed of ['navigated','different-opener','unreadable'])test(`cleanup
   let release;
   const page=await preparedPage(t,{mobile:true,postHandler:()=>new Promise(resolve=>{release=resolve;})});
   const pending=page.submit(),popup=page.browser.popups[0];
-  if(changed==='navigated')popup.location.href='https://www.tz6868.com/';
+  if(changed==='navigated')popup.location.href='https://www.tz6868.com/another-page';
   if(changed==='different-opener')popup.opener={};
   if(changed==='unreadable')Object.defineProperty(popup,'location',{get(){throw Error('cross-origin');}});
   page.ui.unmount();assert.equal(popup.closeCount,0);
