@@ -12,7 +12,7 @@ import MobileBookmarkGuide from './tz-mobile-bookmark-guide';
 
 const COPY_URL=mobileBookmarkCopyUrl(PRODUCTION_MOBILE_BOOKMARKLET_URL);
 
-export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolean;disabled?:boolean}){
+export function MobileBookmarkSetup({supported,disabled=false,platform='apple'}:{supported:boolean;disabled?:boolean;platform?:'apple'|'android'}){
   const [copying,setCopying]=useState(false),[message,setMessage]=useState(''),[manualOpen,setManualOpen]=useState(false);
   const [guideOpen,setGuideOpen]=useState(false);
   const copyLock=useRef(false),mounted=useRef(false),code=useRef<HTMLTextAreaElement>(null);
@@ -43,11 +43,11 @@ export function MobileBookmarkSetup({supported,disabled=false}:{supported:boolea
     </Button>
     <p role="status" aria-live="polite" className="text-sm leading-6 text-slate-200 empty:hidden">{message}</p>
     <ol className="list-outside list-decimal space-y-4 pl-5 marker:text-slate-500">
-      <li><strong className="font-semibold text-white">加入書籤</strong><br/>Safari 分享選單 →「加入書籤」，名稱填「星準正式登入（手機版）」。</li>
-      <li><strong className="font-semibold text-white">貼上程式碼</strong><br/>書籤清單 →「編輯」→ 選剛存的書籤。清空「網址」，貼上程式碼並儲存。</li>
-      <li><strong className="font-semibold text-white">點書籤確認</strong><br/>回到本頁，從書籤清單點一次「星準正式登入（手機版）」，即可繼續登入。</li>
+      <li><strong className="font-semibold text-white">加入書籤</strong><br/>{platform==='apple'?'Safari 分享選單 →「加入書籤」。':'Chrome 右上角「⋮」→ 點星號加入書籤。'} 名稱填「星準正式登入（手機版）」。</li>
+      <li><strong className="font-semibold text-white">貼上程式碼</strong><br/>{platform==='apple'?'書籤清單 →「編輯」→ 選剛存的書籤。':'Chrome「⋮」→「書籤」→ 點剛存書籤旁的「⋮」→「編輯」。'} 清空「網址」，貼上程式碼並儲存。</li>
+      <li><strong className="font-semibold text-white">點書籤確認</strong><br/>{platform==='apple'?'停在本頁，從 Safari 書籤清單點一次「星準正式登入（手機版）」。':'停在本頁，在 Chrome 網址列輸入書籤名稱。如果有出現書籤建議，點選該項，不要按搜尋。'} 看到「正式書籤已確認」就能繼續。</li>
     </ol>
-    <Button type="button" variant="ghost" onClick={()=>setGuideOpen(true)} className="min-h-11 w-full bg-transparent text-sm text-slate-300 underline underline-offset-4 hover:bg-white/5 hover:text-white">圖片解說</Button>
+    {platform==='apple'&&<Button type="button" variant="ghost" onClick={()=>setGuideOpen(true)} className="min-h-11 w-full bg-transparent text-sm text-slate-300 underline underline-offset-4 hover:bg-white/5 hover:text-white">圖片解說</Button>}
     {manualOpen&&<div className="space-y-2">
       <label className="block space-y-2 text-xs leading-5">手動複製（完整保留 javascript: 開頭）
         <textarea ref={code} value={COPY_URL} readOnly spellCheck={false} autoCapitalize="off" autoCorrect="off"
