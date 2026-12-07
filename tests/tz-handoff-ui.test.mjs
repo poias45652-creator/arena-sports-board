@@ -482,6 +482,8 @@ for(const context of [
 test('Android mobile uses the ordinary official page link and desktop has no Safari jump entry',async t=>{
   const android=await preparedPage(t,{mobile:true,userAgent:'Mozilla/5.0 (Linux; Android 15)',maxTouchPoints:5,completeCaptcha:false,confirmReady:false});
   assert.equal(safariLink(android.tree),undefined);
+  assert.equal(android.tree.find(node=>node.type==='button'&&content(node)==='安卓 Android').props['aria-pressed'],true);
+  assert.equal(android.tree.find(node=>node.type==='MobileBookmarkSetup').props.platform,'android');
   const link=android.tree.find(node=>node.type==='a'&&content(node).includes('開啟手機登入頁'));
   assert.equal(link?.props.href,'https://arena-sports-board.onrender.com/login?mobile=1');
   assert.deepEqual(android.browser.copied,[]);assert.equal(android.calls.some(call=>call.method==='POST'),false);android.ui.unmount();
@@ -490,6 +492,24 @@ test('Android mobile uses the ordinary official page link and desktop has no Saf
   assert.equal(content(desktop.tree).includes('開啟手機登入頁'),false);
   assert.equal(content(desktop.tree).includes('用 Safari 開啟星準'),false);
   desktop.ui.unmount();
+});
+
+test('phone buttons expose distinct instructions without changing login or opening the wrong browser',async t=>{
+  const page=await preparedPage(t,{mobile:true,userAgent:IPHONE_USER_AGENT,maxTouchPoints:5,completeCaptcha:false,confirmReady:false});
+  const button=(tree,label)=>tree.find(node=>node.type==='button'&&content(node)===label);
+  assert.equal(button(page.tree,'蘋果 iPhone').props['aria-pressed'],true);
+  assert.equal(button(page.tree,'安卓 Android').props['aria-pressed'],false);
+  assert.equal(page.tree.find(node=>node.type==='MobileBookmarkSetup').props.platform,'apple');
+  button(page.tree,'安卓 Android').props.onClick();
+  const android=nodes(page.ui.render());
+  assert.equal(button(android,'安卓 Android').props['aria-pressed'],true);
+  assert.equal(android.find(node=>node.type==='MobileBookmarkSetup').props.platform,'android');
+  assert.match(content(android.find(node=>node.props.id==='mobile-browser-jump-help')),/Chrome App/);
+  assert.equal(safariLink(android),undefined);
+  assert.equal(page.calls.some(call=>call.method==='POST'),false);
+  button(android,'蘋果 iPhone').props.onClick();
+  assert.ok(safariLink(nodes(page.ui.render())));
+  page.ui.unmount();
 });
 
 for(const mobileEntry of [false,true])test(`the Safari jump is hidden while a mobile pairing is pending or active: mobileEntry=${mobileEntry}`,async t=>{

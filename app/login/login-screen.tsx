@@ -37,6 +37,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const [entryLink,setEntryLink]=useState(PRODUCTION_TZ_BOOKMARK_ORIGIN+'/login?mobile=1');
  const [safariEntryLink,setSafariEntryLink]=useState(mobileSafariLoginHref(new URLSearchParams()));
  const [appleMobile,setAppleMobile]=useState(false);
+ const [mobileGuide,setMobileGuide]=useState<'apple'|'android'|null>(null);
  const [safariJumpRequested,setSafariJumpRequested]=useState(false);
  const [handoffMobile,setHandoffMobile]=useState(false);
  const [launchPopup,setLaunchPopup]=useState<Window|null>(null);
@@ -129,7 +130,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  async function submit(e:React.FormEvent){
   e.preventDefault();if(busy||submitLock.current)return;
   if(usesHandoffLogin&&(mobileFlow||isMobileLoginDevice(window))){
-   if(isStandaloneMobileLogin(window)){setMobileStandalone(true);setMobileBookmarkChecked(false);setSiteCaptcha({scope:'',token:''});setError('請先在 Safari 開啟正式星準，再確認書籤與開始登入。');return;}
+   if(isStandaloneMobileLogin(window)){setMobileStandalone(true);setMobileBookmarkChecked(false);setSiteCaptcha({scope:'',token:''});setError('請先在手機瀏覽器開啟正式星準，再確認書籤與開始登入。');return;}
    if(!mobileBookmarkChecked)return;
   }
   if(captchaPending||mobilePreparationPending||emptyMobileAccount||(usesHandoffLogin&&!bookmarkSupported))return;submitLock.current=true;
@@ -173,11 +174,21 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     resetLogin(popup?message+' 若 TZ 分頁已開啟，請先關閉該分頁，再從星準重試。':message);
    }}
  }
- const mobileBrowserJump=!busy&&!handoffLogin&&<div className="space-y-3">
-  <Button asChild className="min-h-12 w-full bg-[#d7ad59] px-4 text-base font-bold text-slate-950 hover:bg-[#edc77d]">
-   <a href={appleMobile?safariEntryLink:entryLink} onClick={()=>setSafariJumpRequested(true)} aria-describedby="mobile-browser-jump-help">{appleMobile?'用 Safari 開啟星準':'開啟手機登入頁'}</a>
-  </Button>
-  <p id="mobile-browser-jump-help" role="status" aria-live="polite" className="text-sm leading-6 text-slate-300">{appleMobile?(safariJumpRequested?'若尚未跳轉，請點目前 App 的指南針圖示，或選單中的「在 Safari 開啟」。':'若系統詢問是否開啟，請選「開啟」。'):'請在完整瀏覽器開啟此頁，再開始登入。'}</p>
+ const devicePlatform=appleMobile?'apple':'android';
+ const guidePlatform=mobileGuide??devicePlatform;
+ const showMobileGuide=mobileHandoffSetup&&!busy&&!handoffLogin&&currentMobileStep<3;
+ const mobileBrowserJump=showMobileGuide&&<div className="xz-mobile-platform-choice">
+  <p id="mobile-platform-label">選擇你的手機</p>
+  <div className="xz-mobile-platform-buttons" role="group" aria-labelledby="mobile-platform-label">
+   <button type="button" aria-pressed={guidePlatform==='apple'} onClick={()=>{setMobileGuide('apple');setSafariJumpRequested(false);}}>蘋果 iPhone</button>
+   <button type="button" aria-pressed={guidePlatform==='android'} onClick={()=>{setMobileGuide('android');setSafariJumpRequested(false);}}>安卓 Android</button>
+  </div>
+  <p id="mobile-browser-jump-help" role="status" aria-live="polite">{guidePlatform==='apple'
+   ?(safariJumpRequested?'若沒有跳轉，請從目前 App 的選單選「在 Safari 開啟」。':'請用 Safari App 開啟星準。如果是從 LINE 或其他 App 點進來，先切到 Safari。')
+   :'請用 Chrome App 開啟星準。如果是從 LINE 或其他 App 點進來，請用選單改在 Chrome 開啟。'}</p>
+  {guidePlatform===devicePlatform&&<Button asChild variant="outline" className="min-h-11 w-full">
+   <a href={appleMobile?safariEntryLink:entryLink} onClick={appleMobile?()=>setSafariJumpRequested(true):undefined} aria-describedby="mobile-browser-jump-help">{appleMobile?'用 Safari 開啟星準':'開啟手機登入頁'}</a>
+  </Button>}
  </div>;
  const loginForm=<form onSubmit={submit} className="space-y-4" hidden={((mobileFlow||handoffMobile)&&!!handoffLogin)||(mobileHandoffSetup&&currentMobileStep!==3)}><label className="block">{mobileHandoffSetup?'TZ 帳號':'帳號'}<Input autoComplete="username" placeholder={mobileHandoffSetup?'輸入你的 TZ 帳號':undefined} value={username} onChange={e=>{clearLaunchPopup();loginGeneration.current++;submitLock.current=false;setBrowserLogin(null);setHandoffLogin(null);setBusy(false);setError('');setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{mobileFlow&&usesExternalLogin&&<p className="text-sm leading-6 text-slate-300">密碼與驗證會在 TZ 完成，登入後自動回到星準。</p>}{!usesExternalLogin&&!mobileHandoffSetup&&<div>
   <label htmlFor="login-password" className="block">密碼</label>
@@ -187,25 +198,25 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
       {showPassword?<EyeOff size={19} aria-hidden="true"/>:<Eye size={19} aria-hidden="true"/>}
     </button>
   </div>
-</div>}{!mobileFlow&&usesHandoffLogin&&<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&!mobilePreparationPending&&!emptyMobileAccount&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&<p>正在讀取登入設定，若久未完成請重新整理。</p>}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending||mobilePreparationPending||emptyMobileAccount||(usesHandoffLogin&&!bookmarkSupported)}>{busy?phase:mobileHandoffSetup?(mobileStandalone?'請先用 Safari 開啟':!mobileBookmarkChecked?'請先確認正式書籤':emptyMobileAccount?'請輸入 TZ 帳號':'前往 TZ 登入'):usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form>;
+</div>}{!mobileFlow&&usesHandoffLogin&&<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&!mobilePreparationPending&&!emptyMobileAccount&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&<p>正在讀取登入設定，若久未完成請重新整理。</p>}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending||mobilePreparationPending||emptyMobileAccount||(usesHandoffLogin&&!bookmarkSupported)}>{busy?phase:mobileHandoffSetup?(mobileStandalone?'請先用瀏覽器開啟':!mobileBookmarkChecked?'請先確認正式書籤':emptyMobileAccount?'請輸入 TZ 帳號':'前往 TZ 登入'):usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form>;
  if(mobileFlow)return <main className="xz-mobile-login" data-mobile-handoff={mobileWizard?'true':undefined} data-login-step={mobileWizard?currentMobileStep:undefined}>
   <div className="xz-mobile-login-shell">
    <header className="xz-mobile-login-header">
     <img src="/brand/xingzhun-icon-192-v1.png" width={40} height={40} alt=""/>
     <div><p className="xz-mobile-wordmark">星準</p><h1>手機登入</h1></div>
    </header>
+   {mobileBrowserJump}
    {mobileWizard&&<ol className="xz-mobile-login-steps" aria-label="登入步驟">
-    {['開啟 Safari','設定書籤','登入'].map((label,index)=><li key={label} aria-current={currentMobileStep===index+1?'step':undefined}><span aria-hidden="true">{index+1}</span>{label}</li>)}
+    {[(showMobileGuide?guidePlatform:devicePlatform)==='apple'?'開啟 Safari':'開啟 Chrome','設定書籤','登入'].map((label,index)=><li key={label} aria-current={currentMobileStep===index+1?'step':undefined}><span aria-hidden="true">{index+1}</span>{label}</li>)}
    </ol>}
    <section className="xz-mobile-login-content" aria-label="手機登入教學">
     {mobileHandoffSetup&&!handoffLogin&&currentMobileStep===1&&<div className="space-y-5">
-     <div className="space-y-2"><h2>先用 Safari 開啟</h2><p className="xz-mobile-description">請先離開主畫面 App，在瀏覽器完成登入。</p></div>
-     {mobileBrowserJump}
+     <div className="space-y-2"><h2>{guidePlatform==='apple'?'先用 Safari 開啟':'先用 Chrome 開啟'}</h2><p className="xz-mobile-description">請先離開主畫面 App，在瀏覽器完成登入。</p></div>
      {error&&<p role="alert" className="text-sm text-amber-200">{error}</p>}
     </div>}
     {mobileHandoffSetup&&!handoffLogin&&currentMobileStep===2&&<div className="space-y-5">
      <h2>設定登入書籤</h2>
-     <MobileBookmarkSetup supported={bookmarkSupported} disabled={busy}/>
+     <MobileBookmarkSetup supported={bookmarkSupported} disabled={busy} platform={guidePlatform}/>
     </div>}
     {mobileHandoffSetup&&!handoffLogin&&currentMobileStep===3&&<div className="xz-mobile-login-ready">
      <h2>登入星準</h2><p role="status">正式書籤已確認</p>
@@ -214,12 +225,11 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     {loginForm}
     {handoffLogin&&handoffMobile&&<TzMobileBookmark inline key={handoffLogin.attemptId} session={handoffLogin} preopenedPopup={launchPopup} onComplete={finishBrowserLogin} onCancel={()=>resetLogin()} onError={resetLogin}/>}
     {mobileHandoffSetup&&!busy&&!handoffLogin&&currentMobileStep===3&&<button type="button" className="xz-mobile-text-action" onClick={()=>{forgetMobileBookmarkSetup(window);setMobileBookmarkChecked(false);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}}>重新設定書籤</button>}
-    {mobileHandoffSetup&&!busy&&!handoffLogin&&currentMobileStep===2&&<details className="xz-mobile-browser-help"><summary>還在 App 裡？用 Safari 開啟</summary><div className="pt-3">{mobileBrowserJump}</div></details>}
    </section>
    <footer className="xz-mobile-login-footer">
     <p>網站不保存密碼</p>
     <nav aria-label="登入協助">
-     {!busy&&!handoffLogin&&<button type="button" onClick={()=>{resetLogin();setMobileOtherAccount(mobileWizard);setUsername('');setPassword('');}}>{mobileWizard?'其他帳號登入':'使用 TZ 帳號登入'}</button>}
+     {!busy&&!handoffLogin&&<button type="button" className="xz-mobile-other-account" onClick={()=>{resetLogin();setMobileOtherAccount(mobileWizard);setUsername('');setPassword('');}}>{mobileWizard?'其他帳號登入':'使用 TZ 帳號登入'}</button>}
      <a href="https://line.me/ti/p/ZuZetvA6NY" target="_blank" rel="noopener noreferrer">聯繫客服</a>
     </nav>
     <nav aria-label="其他功能"><a href="/free-trial">免費推薦</a><a href="/game-life">遊戲人生</a></nav>

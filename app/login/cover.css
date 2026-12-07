@@ -148,10 +148,17 @@ html:has(.xz-mobile-login), body:has(.xz-mobile-login) { overflow:auto; overscro
 .xz-mobile-login [data-slot="button"][type="submit"] { min-height:50px; background:#e3c27c; color:#16212b; font-size:16px; font-weight:700; border:0; }
 .xz-mobile-login [data-slot="button"][type="submit"]:disabled { opacity:.45; }
 .xz-mobile-text-action { display:block; margin:16px auto 0; padding:10px 12px; color:#9cacbe; font-size:13px; text-decoration:underline; text-underline-offset:4px; }
-.xz-mobile-browser-help { margin-top:24px; padding-top:16px; border-top:1px solid #233140; font-size:13px; color:#9cacbe; }
-.xz-mobile-browser-help summary { cursor:pointer; padding:8px 0; }
 .xz-mobile-login-footer { margin-top:32px; padding-top:20px; border-top:1px solid #233140; text-align:center; font-size:12px; color:#75869a; }
 .xz-mobile-login-footer nav { display:flex; justify-content:center; flex-wrap:wrap; gap:6px 22px; margin-top:8px; }
 .xz-mobile-login-footer :is(a,button) { padding:8px 0; color:#9cacbe; }
 .xz-mobile-login :is(button,a,summary):focus-visible { outline:2px solid #e3c27c; outline-offset:3px; }
 @media(max-width:350px) { .xz-mobile-login { padding-inline:16px; } .xz-mobile-login-steps { gap:4px; } .xz-mobile-login-steps li { font-size:11px; gap:4px; } }
+
+.xz-mobile-platform-choice { display:grid; gap:10px; margin-bottom:24px; }
+.xz-mobile-platform-choice p { margin:0; font-size:13px; line-height:1.55; color:#b6c4d5; }
+.xz-mobile-platform-choice #mobile-platform-label { color:#f4e2bb; font-weight:700; }
+.xz-mobile-platform-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.xz-mobile-platform-buttons button { min-height:46px; padding:8px 5px; border:1px solid #9e8050; border-radius:9px; color:#f4e2bb; font-size:14px; font-weight:700; }
+.xz-mobile-platform-buttons button[aria-pressed="true"] { background:#e3c27c; border-color:#e3c27c; color:#17212b; }
+.xz-mobile-platform-buttons button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.xz-mobile-login-footer button.xz-mobile-other-account { min-height:44px; padding:8px 14px; border:1px solid #9e8050; border-radius:8px; color:#f4e2bb; font-weight:700; }
