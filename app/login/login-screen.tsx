@@ -18,6 +18,8 @@ import {useLoginViewport} from './use-login-viewport';
 import {Input} from '@/components/ui/input';
 import {acceptsMobileBookmarkCheck,forgetMobileBookmarkSetup,isAppleMobileDevice,isMobileLoginDevice,isStandaloneMobileLogin,mobileLoginHref,mobileSafariLoginHref,openMobileTzPopup,readMobileBookmarkSetup,rememberMobileBookmarkSetup,takeMobileLoginUsername} from './tz-mobile-entry';
 import {MOBILE_BOOKMARK_CHECK_EVENT} from '@/tz-login-bookmark/mobile-version.js';
+const incompleteLoginData = '星準收到的登入資料不完整（XZ-L01）。';
+const invalidLoginTime = '星準判定這次登入的有效時間異常（XZ-L02）。';
 function memberDestination(){
  const football=new URLSearchParams(window.location.search).get('football');
  if(football && football.startsWith('/') && !football.startsWith('//')){
@@ -54,6 +56,28 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const mainRef=useLoginViewport();const [required,setRequired]=useState<boolean|null>(null);const [siteKey,setSiteKey]=useState('');const [attempt,setAttempt]=useState(0);const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[phase,setPhase]=useState('驗證中…');
  const [siteCaptcha,setSiteCaptcha]=useState({scope:'',token:''}),[sourceCaptcha,setSourceCaptcha]=useState({scope:'',token:''});
  const scope=JSON.stringify([username,attempt]);
+ const pairingFailed=error===incompleteLoginData || error===invalidLoginTime || error==='TZ 登入配對未能建立，請重新嘗試。';
+ const recoveryAccount=pairingFailed?username.trim():'';
+ const [confirmedMemberScope,setConfirmedMemberScope]=useState('');
+ useEffect(()=>{
+  if(!recoveryAccount)return;
+  const controller=new AbortController();
+  async function checkExistingMember(){
+   try{
+    const result=await fetch('/platforms',{
+     method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'manual',signal:controller.signal,
+     headers:{'X-XZ-Current-Member':encodeURIComponent(recoveryAccount)},
+    });
+    if(!controller.signal.aborted && !result.redirected && result.status===200 && result.headers.get('X-XZ-Current-Member-Matches')==='1'){
+     setConfirmedMemberScope(scope);
+    }
+   }catch{
+    // The existing member shortcut is optional. Support stays available.
+   }
+  }
+  void checkExistingMember();
+  return ()=>controller.abort();
+ },[recoveryAccount,scope]);
  const onSiteToken=useCallback((token:string)=>setSiteCaptcha({scope,token}),[scope]);
  const onSourceToken=useCallback((token:string)=>setSourceCaptcha({scope,token}),[scope]);
  const turnstileToken=siteCaptcha.scope===scope?siteCaptcha.token:'';
@@ -177,7 +201,8 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     if(!mounted.current||generation!==loginGeneration.current){await cancelStarted();return;}
     let expiresAt=d.expiresAt;
     if(mobileHandoff){try{expiresAt=normalizeMobileHandoffExpiry(d,performance.now()-requestStarted,Date.now());}catch(error){await cancelStarted();throw error;}}
-    if(!attemptId||typeof d.pairSecret!=='string'||!/^[0-9a-f]{64}$/.test(d.pairSecret)||!Number.isSafeInteger(expiresAt)||expiresAt<=Date.now()||expiresAt>Date.now()+180000){await cancelStarted();throw new Error('TZ 登入配對未能建立，請重新嘗試。');}
+    const incomplete=!attemptId||typeof d.pairSecret!=='string'||!/^[0-9a-f]{64}$/.test(d.pairSecret)||!Number.isSafeInteger(expiresAt);
+    if(incomplete||expiresAt<=Date.now()||expiresAt>Date.now()+180000){await cancelStarted();throw new Error(incomplete?incompleteLoginData:invalidLoginTime);}
     setLaunchPopup(popup);setHandoffMobile(mobileHandoff);setHandoffLogin({attemptId,pairSecret:d.pairSecret,username:account,expiresAt});setPhase('等待 TZ 登入…');return;
    }
    if(usesBrowserLogin){
@@ -211,6 +236,13 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    <a href={appleMobile?safariEntryLink:entryLink} onClick={appleMobile?()=>setSafariJumpRequested(true):undefined} aria-describedby="mobile-browser-jump-help">{appleMobile?'用 Safari 開啟星準':'開啟手機登入頁'}</a>
   </Button>}
  </div>;
+ const pairingHelp=pairingFailed&&<div className="space-y-2 text-sm">
+  {recoveryAccount && confirmedMemberScope===scope && <div>
+   <p>這個瀏覽器仍登入同一個星準會員。</p>
+   <Button asChild className="w-full"><a href="/platforms">繼續進入星準</a></Button>
+  </div>}
+  <p>如需協助，請將上方訊息提供給<a className="underline" href="https://line.me/ti/p/ZuZetvA6NY" target="_blank" rel="noopener noreferrer">星準客服</a>。</p>
+ </div>;
  const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4" hidden={((mobileFlow||handoffMobile)&&!!handoffLogin)||(mobileHandoffSetup&&currentMobileStep!==3)}><label className="block">{mobileHandoffSetup?'TZ 帳號':'帳號'}<Input autoComplete="username" placeholder={mobileHandoffSetup?'輸入你的 TZ 帳號':undefined} value={username} onChange={e=>{clearLaunchPopup();loginGeneration.current++;submitLock.current=false;setBrowserLogin(null);setHandoffLogin(null);setBusy(false);setError('');setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{mobileFlow&&usesExternalLogin&&<p className="text-sm leading-6 text-slate-300">密碼與驗證會在 TZ 完成，登入後自動回到星準。</p>}{!usesExternalLogin&&!mobileHandoffSetup&&<div>
   <label htmlFor="login-password" className="block">密碼</label>
   <div className="relative">
@@ -219,7 +251,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
       {showPassword?<EyeOff size={19} aria-hidden="true"/>:<Eye size={19} aria-hidden="true"/>}
     </button>
   </div>
-</div>}{!mobileFlow&&usesHandoffLogin&&<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&!mobilePreparationPending&&!emptyMobileAccount&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&(settingsUnavailable?<div><p role="alert">暫時無法讀取登入設定，請確認網路後重試。</p><Button type="button" variant="outline" onClick={()=>reloadSettings.current?.()}>重新讀取登入設定</Button></div>:<p role="status">正在讀取登入設定…</p>)}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending||mobilePreparationPending||emptyMobileAccount||(usesHandoffLogin&&!bookmarkSupported)}>{busy?phase:mobileHandoffSetup?(mobileStandalone?'請先用瀏覽器開啟':!mobileBookmarkChecked?'請先確認正式書籤':emptyMobileAccount?'請輸入 TZ 帳號':'前往 TZ 登入'):usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form>;
+</div>}{!mobileFlow&&usesHandoffLogin&&<BookmarkSetup supported={bookmarkSupported} disabled={busy}/>}{usesBrowserLogin&&<p className="text-sm text-slate-300">下一步會開啟 TZ 登入畫面，請在該畫面輸入密碼並完成驗證。</p>}{required&&!mobilePreparationPending&&!emptyMobileAccount&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{needsSourceCaptcha&&(sourceConfig?<TurnstileWidget siteKey={sourceConfig.siteKey} action={sourceConfig.action} onToken={onSourceToken} attempt={attempt} source="tz" label="TZ 帳號驗證"/>:<div><p role={sourceConfigError?'alert':'status'} className="text-sm text-amber-200">{sourceConfigError||'正在載入 TZ 帳號驗證…'}</p>{sourceConfigError&&<Button type="button" variant="outline" disabled={busy} onClick={()=>{setSourceCaptcha({scope:'',token:''});setAttempt(n=>n+1);setSourceConfigAttempt(n=>n+1);}}>重新載入 TZ 驗證</Button>}</div>)} {required===null&&(settingsUnavailable?<div><p role="alert">暫時無法讀取登入設定，請確認網路後重試。</p><Button type="button" variant="outline" onClick={()=>reloadSettings.current?.()}>重新讀取登入設定</Button></div>:<p role="status">正在讀取登入設定…</p>)}{error&&<p role="alert" className="text-amber-300">{error}</p>}{pairingHelp}<Button type="submit" className="w-full" disabled={busy||captchaPending||mobilePreparationPending||emptyMobileAccount||(usesHandoffLogin&&!bookmarkSupported)}>{busy?phase:mobileHandoffSetup?(mobileStandalone?'請先用瀏覽器開啟':!mobileBookmarkChecked?'請先確認正式書籤':emptyMobileAccount?'請輸入 TZ 帳號':'前往 TZ 登入'):usesHandoffLogin?'下一步：連接 TZ 登入':usesBrowserLogin?'前往 TZ 驗證登入':'登入'}</Button></form>;
  if(mobileFlow)return <main className="xz-mobile-login" data-mobile-handoff={mobileWizard?'true':undefined} data-login-step={mobileWizard?currentMobileStep:undefined}>
   <div className="xz-mobile-login-shell">
    <header className="xz-mobile-login-header">

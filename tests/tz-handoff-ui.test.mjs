@@ -832,13 +832,62 @@ test('two submits before rendering create only one pairing',async t=>{
 });
 
 test('invalid pairing secret or overlong lifetime is cancelled and never shown',async t=>{
-  for(const bad of [{pairSecret:'invalid'},{expiresAt:Date.now()+240_000},{expiresAt:String(Date.now()+120_000)}]){
+  for(const [bad,reason] of [
+    [{pairSecret:'invalid'},'XZ-L01'],
+    [{expiresAt:Date.now()+240_000},'XZ-L02'],
+    [{expiresAt:Date.now()-1},'XZ-L02'],
+    [{expiresAt:String(Date.now()+120_000)},'XZ-L01'],
+  ]){
     const page=await preparedPage(t,{startResult:{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000,...bad}});
     await page.submit();const tree=nodes(page.ui.render());
     assert.equal(tree.some(node=>node.type==='TzHandoff'||node.type==='TzBookmark'),false);
     assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
-    assert.match(tree.find(node=>node.props?.role==='alert').props.children,/配對未能建立/);page.ui.unmount();
+    assert.ok(tree.find(node=>node.props?.role==='alert').props.children.includes(reason));page.ui.unmount();
   }
+});
+
+test('pairing failure offers same-tab recovery only for the confirmed current member',async t=>{
+  for(const response of [
+    new Response(null,{status:200,headers:{'X-XZ-Current-Member-Matches':'1'}}),
+    new Response(null,{status:200}),
+    new Response(null,{status:303,headers:{Location:'/login'}}),
+    new Response(null,{status:503,headers:{'X-XZ-Current-Member-Matches':'1'}}),
+    null,
+  ]){
+    const page=await preparedPage(t,{username:'  fixture-tz  ',postHandler:()=>Response.json({error:'TZ 登入配對未能建立，請重新嘗試。'},{status:503})});
+    await page.submit();
+    let lookup;
+    globalThis.fetch=async(path,options)=>{
+      lookup={path,...options};
+      if(!response)throw new Error('network failure');
+      return response;
+    };
+    page.ui.render();await flush();
+    const tree=nodes(page.ui.render());
+    assert.equal(lookup.path,'/platforms');assert.equal(lookup.method,'HEAD');
+    assert.equal(lookup.credentials,'same-origin');assert.equal(lookup.redirect,'manual');assert.equal(lookup.cache,'no-store');
+    assert.equal(lookup.headers['X-XZ-Current-Member'],'fixture-tz');
+    const link=tree.find(node=>node.type==='a'&&node.props.children==='繼續進入星準');
+    const matched=response?.status===200&&response.headers.get('X-XZ-Current-Member-Matches')==='1';
+    assert.equal(!!link,matched);
+    if(link){assert.equal(link.props.href,'/platforms');assert.equal(link.props.target,undefined);}
+    assert.ok(tree.some(node=>node.type==='a'&&node.props.children==='星準客服'));
+    assert.deepEqual(page.browser.redirects,[]);
+    page.ui.unmount();
+  }
+});
+
+test('changing account cancels a pending check and hides the previous member shortcut',async t=>{
+  const page=await preparedPage(t,{postHandler:()=>Response.json({error:'TZ 登入配對未能建立，請重新嘗試。'},{status:503})});
+  await page.submit();
+  let resolveCheck,signal;
+  globalThis.fetch=async(_path,options)=>{signal=options.signal;return new Promise(resolve=>{resolveCheck=resolve;});};
+  const tree=nodes(page.ui.render());
+  tree.find(node=>node.type==='Input'&&node.props.autoComplete==='username').props.onChange({target:{value:'another-account'}});
+  page.ui.render();assert.equal(signal.aborted,true);
+  resolveCheck(new Response(null,{headers:{'X-XZ-Current-Member-Matches':'1'}}));await flush();
+  assert.ok(!nodes(page.ui.render()).some(node=>node.type==='a'&&node.props.children==='繼續進入星準'));
+  assert.deepEqual(page.browser.redirects,[]);page.ui.unmount();
 });
 
 test('late pairing creation after page unmount is revoked without exposing pairing data',async t=>{
