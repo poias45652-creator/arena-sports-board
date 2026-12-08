@@ -2,6 +2,25 @@
   const byId = id => document.getElementById(id);
   const selector=byId('xz-platform');
   const form=byId('launch');
+  // This receipt is present only for a fresh Android Chrome TZ login. A hidden
+  // or prerendered document never confirms arrival until the picker is visible.
+  const receipt=form.dataset.arrivalProof;
+  let confirming=false;
+  function confirmArrival(){
+    if(!receipt || confirming || document.prerendering || document.visibilityState!=='visible' ||
+       !Array.from(selector.options).some(option=>!option.disabled))return;
+    confirming=true;
+    fetch('/platforms/arrival',{method:'POST',credentials:'same-origin',cache:'no-store',
+      keepalive:true,headers:{'X-XZ-Picker-Arrival':receipt}})
+      .then(r=>{if(r.status>=500)confirming=false;},()=>{confirming=false;});
+  }
+  if(receipt){
+    const onVisible=()=>{if(document.visibilityState==='visible')requestAnimationFrame(confirmArrival);};
+    document.addEventListener('visibilitychange',onVisible);
+    document.addEventListener('prerenderingchange',onVisible);
+    window.addEventListener('online',onVisible);
+    onVisible();
+  }
   function target(){form.target=selector.value==='SPORTS'?'_blank':'_self';}
   selector.addEventListener('change',target);
   target();
@@ -36,7 +55,7 @@
         if(choice)selector.value=choice.value;
         form.querySelector('button[type="submit"]').disabled=!choice;
         target();
-        if(allowed)notice.remove();
+        if(allowed){notice.remove();confirmArrival();}
         else notice.textContent='此帳號尚未開通百家樂。';
       } catch {
         for(const option of selector.options){

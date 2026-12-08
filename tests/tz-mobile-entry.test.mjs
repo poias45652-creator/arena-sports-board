@@ -96,9 +96,12 @@ test('privacy-mode storage denial leaves the mobile entry usable',()=>{
   assert.equal(takeMobileLoginUsername(win,NOW),'');
 });
 
-test('iPhone and iPad use the mobile entry even with a wide viewport',()=>{
+test('Android phones, tablets and Apple devices use the mobile entry even with a wide viewport',()=>{
   for(const [innerWidth,userAgent,maxTouchPoints,mobile] of [
-    [393,'Android Chrome',1,true],[1024,'iPhone Safari',1,true],
+    [393,'Android Chrome',1,true],
+    [915,'Mozilla/5.0 (Linux; Android 15; Pixel 7) Mobile Chrome/131.0',5,true],
+    [1024,'Mozilla/5.0 (Linux; Android 14; Tablet) Chrome/125.0',5,true],
+    [1024,'iPhone Safari',1,true],
     [1024,'iPad Safari',5,true],[1024,'Macintosh Safari',5,true],
     [1280,'Macintosh Safari',0,false],[1280,'Windows Chrome',0,false],
   ])assert.equal(isMobileLoginDevice({innerWidth,navigator:{userAgent,maxTouchPoints}}),mobile);

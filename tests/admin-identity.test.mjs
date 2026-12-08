@@ -50,7 +50,7 @@ test('OFA routing, verified identity checks and access bootstrap use the same ex
 const routingMocks={
  "'./request-origin'":url("export const requestOrigin=r=>new URL(r.url).origin;"),
  "'./turnstile'":url("export async function verifyTurnstile(){return false;}"),
- "'./arena-session'":url("export const PLATFORM_ADMIN_USERNAME='render-test-admin';export const OFA_MEMBER_USERNAMES=['dvp060','dvp552'];export const hash=async v=>v;export const sessionToken=()=>null;export const sessionCookie=()=>'';export async function readSession(){return null;}"),
+ "'./arena-session'":url("export const markAndroidTzLogin=r=>r;export const PLATFORM_ADMIN_USERNAME='render-test-admin';export const OFA_MEMBER_USERNAMES=['dvp060','dvp552'];export const hash=async v=>v;export const sessionToken=()=>null;export const sessionCookie=()=>'';export async function readSession(){return null;}"),
  "'./tz-binding-service'":url("export async function handleTzBinding(request,memberId){globalThis.ofaRoutingCalls.push({memberId,username:(await request.json()).username});return Response.json({message:'synthetic upstream rejection'},{status:422});}"),
  "'./tz-credentials'":url("export const credentialKey=async()=>{throw new Error('must not grant access');};export const decryptToken=credentialKey;export const encryptToken=credentialKey;")
 };
@@ -140,7 +140,7 @@ test('new administrators use their requested provider and failed verification ne
 // Isolate database authorization from upstream transport and token encryption.
 // All identities, grants and credentials in this harness are synthetic.
 const grantMocks={...routingMocks,
- "'./arena-session'":url("export const PLATFORM_ADMIN_USERNAME='render-test-admin';export const OFA_MEMBER_USERNAMES=['dvp060','dvp552'];export const hash=async v=>v;export const sessionToken=()=>null;export const sessionCookie=(v,age)=>'test='+v+'; Max-Age='+age;export async function readSession(db){return db.sessionIssued?{memberId:db.member,username:db.username}:null;}"),
+ "'./arena-session'":url("export const markAndroidTzLogin=r=>r;export const PLATFORM_ADMIN_USERNAME='render-test-admin';export const OFA_MEMBER_USERNAMES=['dvp060','dvp552'];export const hash=async v=>v;export const sessionToken=()=>null;export const sessionCookie=(v,age)=>'test='+v+'; Max-Age='+age;export async function readSession(db){return db.sessionIssued?{memberId:db.member,username:db.username}:null;}"),
  "'./tz-binding-service'":url("export async function handleTzBinding(request,candidate,getDb){const db=getDb(),{username}=await request.json();db.username=username;db.member=(candidate.startsWith('ofa-')?'ofa:':'tz:')+'synthetic-id';return Response.json({ok:true});}"),
  "'./tz-credentials'":url("export const credentialKey=async()=>null;export const decryptToken=async()=> 'synthetic-token';export const encryptToken=async()=> 'synthetic-ciphertext';")
 };
