@@ -19,8 +19,16 @@ export async function GET(request:Request) {
       }catch{return Response.json({error:'百家樂授權服務暫時未回應'},{status:503,headers:cache});}
     }
     if(!user)return new Response(null,{status:303,headers:{...headers,Location:'/login?portal=1'}});
+    const checkCurrentMember=request.method==='HEAD'&&request.headers.has('X-XZ-Current-Member');
+    if(checkCurrentMember&&request.headers.get('X-XZ-Current-Member')!==encodeURIComponent(user.username.trim())){
+      return new Response(null,{status:403,headers});
+    }
     let table=false,unavailable=false;
     if(user.canCheckTable){try{table=(await tableAccess(user.username,undefined,true)).allowed;}catch{unavailable=true;}}
+    if(checkCurrentMember){
+      if(!user.sports&&!table)return new Response(null,{status:unavailable?503:403,headers});
+      return new Response(null,{status:200,headers:{...headers,'X-XZ-Current-Member-Matches':'1'}});
+    }
     if(!user.sports&&!table&&!unavailable)return new Response('會員尚未取得平台授權。<a href="/login?portal=1">返回登入</a>',{status:403,headers});
     const choices=[['DG','DG ｜ DG 遊戲平台（預設）',table],['MT','MT ｜ MT 遊戲平台',table],['SPORTS','體育網站',user.sports]] as const;
     const preferred=query.get('platform');
