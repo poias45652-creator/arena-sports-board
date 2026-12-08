@@ -15,6 +15,9 @@ jobs:
       - name: Start a disposable Google Play Android emulator
         run: |
           set -euo pipefail
+          # Current Ubuntu runner omits the PulseAudio client library linked by the SDK emulator.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
