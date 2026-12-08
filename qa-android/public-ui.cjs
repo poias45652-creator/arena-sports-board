@@ -5,6 +5,8 @@ const fs=require('node:fs');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const origin='https://arena-sports-board.onrender.com';
 const entry=origin+'/login?portal=1';
+const {createReturnChecks,background,resume,makeReachable}=require('./return-checks.cjs');
+const recovery=createReturnChecks(origin);
 async function until(fn,what,seconds=35){
   const deadline=Date.now()+seconds*1000;
   do {const value=await fn(); if(value)return value; await sleep(300);} while(Date.now()<deadline);
@@ -34,6 +36,8 @@ async function main(){
     }
     if(msg.method==='Fetch.requestPaused'){
       const {request,requestId}=msg.params, url=new URL(request.url);
+      const action=recovery.requestAction(request,requestId);
+      if(action){void cdp(...action).catch(err=>console.error(err.message));return;}
       const allow=url.origin===origin && ['GET','HEAD'].includes(request.method);
       void cdp(allow?'Fetch.continueRequest':'Fetch.failRequest',allow?{requestId}:{requestId,errorReason:'BlockedByClient'})
         .catch(err=>console.error(err.message));
@@ -86,7 +90,12 @@ async function main(){
     await cdp('Page.navigate',{url:origin+'/platforms'});
     const back=await until(async()=>{const loc=await evaluate('location.href');return loc?.startsWith(origin+'/login')?new URL(loc).pathname:false;},'unsigned platform selection returns to login');
     pass('Unsigned /platforms returns to '+back+'; protected session was not forged.');
+    await recovery.run({cdp,evaluate,until,pass,deviceBackground:background,deviceResume:resume,makeReachable});
     console.log('Scope: native Chrome on Android emulator; no external account, verification or provider session submitted.');
+  }catch(error){
+    const s=await evaluate(state).catch(()=>null);
+    if(s)console.error('Latest public UI state',JSON.stringify({path:s.path,width:s.width,android:s.android,apple:s.apple}));
+    throw error;
   }finally{
     if(process.env.GITHUB_STEP_SUMMARY){
       fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Android Chrome public entry\n\n'+summary.map(s=>'- '+s).join('\n')+'\n');

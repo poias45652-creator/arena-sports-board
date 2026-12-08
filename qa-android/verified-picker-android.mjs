@@ -1,0 +1,118 @@
+// Run under the checked-out release with ROOT as cwd. All accounts and data live only in PGlite.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {createRequire} from 'node:module';
+import {execFileSync} from 'node:child_process';
+const root=process.cwd(), require=createRequire(resolve(root,'package.json'));
+const ts=require('typescript');
+const {PGlite}=await import(pathToFileURL(require.resolve('@electric-sql/pglite')).href);
+const {moduleUrl}=await import(pathToFileURL(resolve(root,'tests/profile-loader.mjs')).href);
+const {createDatabase,migrate}=await import(pathToFileURL(resolve(root,'server/database.mjs')).href);
+const {finishVerifiedLogin}=await import(moduleUrl('lib/tz-login.ts'));
+const {credentialKey,encryptToken}=await import(moduleUrl('lib/tz-credentials.ts'));
+const pageModule=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64');
+function routeModule(file){
+ const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+ return import(pageModule(code.replace(/from ['"]([^'"]+)['"]/g,(all,spec)=>{
+  let dest;
+  if(spec==='@/db')dest=pageModule('export const getRawDb=()=>globalThis.qaLocalDb;');
+  else if(spec==='@/app/admin-access')dest=pageModule('export const isSiteAdmin=async()=>false;');
+  else if(spec.startsWith('@/'))dest=moduleUrl(spec.slice(2)+'.ts');
+  else if(spec==='./template')dest=moduleUrl('app/platforms/template.ts');
+  else throw Error('Unmapped release dependency: '+spec);
+  return 'from '+JSON.stringify(dest);
+ })));
+}
+const {GET}=await routeModule('app/platforms/route.ts'),{POST}=await routeModule('app/platforms/arrival/route.ts');
+const pg=new PGlite(),query=(sql,values=[])=>sql.includes('CREATE TABLE')?pg.exec(sql):pg.query(sql,values);
+const pool={query,connect:async()=>({query,release(){}})};
+const db=globalThis.qaLocalDb=createDatabase(pool);
+const secret=Buffer.alloc(32,11).toString('base64'),key=await credentialKey(secret);
+delete process.env.XZ_PLATFORM_BRIDGE_KEY; // No external access checks in this sports-only fixture.
+delete process.env.RENDER_SERVICE_ID;
+let origin,port,redirected=0,successPages=0,blockedLogin=0,acceptedPosts=0,errors=[];
+function reply(res,response,head=false){
+ res.statusCode=response.status;
+ for(const [k,v] of response.headers)if(k!=='set-cookie')res.setHeader(k,v);
+ const cookies=response.headers.getSetCookie();if(cookies.length)res.setHeader('set-cookie',cookies);
+ return response.arrayBuffer().then(buf=>res.end(head?undefined:Buffer.from(buf)));
+}
+const server=http.createServer(async(req,res)=>{
+ try{
+  const request=new Request(new URL(req.url,origin),{method:req.method,headers:req.headers});
+  const path=new URL(request.url).pathname;
+  res.setHeader('cache-control','no-store');
+  if(req.method==='GET' && (path==='/qa/allowed'||path==='/qa/denied')){
+   const allowed=path.endsWith('allowed'),n=allowed?1:2,username='fixture'+n,candidate='local-candidate'+n,now=Date.now();
+   const binding={member_id:candidate,username,source_user_id:String(n),device_id:'local-test',encrypted_token:await encryptToken('synthetic',candidate,key),expires_at:now+600000,verified_at:now};
+   const issued=await finishVerifiedLogin(request,db,secret,{binding,candidate,source:'tz',username,preserveIdentity:true});
+   if(!allowed){assert.equal(issued.status,403);assert.ok(!issued.headers.getSetCookie().some(s=>s.startsWith('__Host-xz_android_arrival=')));blockedLogin++;}
+   else{assert.equal(issued.status,200);assert.ok(issued.headers.getSetCookie().some(s=>s.startsWith('__Host-xz_android_arrival=')));}
+   const headers=new Headers(issued.headers);headers.set('location','/platforms');
+   return await reply(res,new Response(null,{status:303,headers}));
+  }
+  if(path==='/platforms' && ['GET','HEAD'].includes(req.method)){
+   const response=await GET(request);if(req.method==='GET'){if(response.status===200)successPages++;if(response.status===303)redirected++;}
+   return await reply(res,response,req.method==='HEAD');
+  }
+  if(path==='/platforms/arrival' && req.method==='POST'){
+   const response=await POST(request);if(response.status===204)acceptedPosts++;return await reply(res,response);
+  }
+  if(path==='/login'){res.setHeader('content-type','text/html');res.end('<h1>Fixture signed out</h1>');return;}
+  if(path.startsWith('/member-platforms/') && /^[\w.-]+$/.test(path.slice('/member-platforms/'.length))){
+   const asset=resolve(root,'public'+path);
+   if(fs.existsSync(asset)){res.setHeader('content-type',path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':'image/png');res.end(fs.readFileSync(asset));return;}
+  }
+  res.writeHead(404);res.end();
+ }catch(e){errors.push(e.message);if(!res.headersSent)res.writeHead(500);res.end();}
+});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,label,timeout=15000){
+ const end=Date.now()+timeout;
+ while(Date.now()<end){if(errors.length)throw Error(errors[0]);const value=await fn();if(value)return value;await delay(120);}
+ throw Error('Timeout: '+label);
+}
+const total=async()=>Number((await db.prepare('SELECT COALESCE(sum(total),0) AS n FROM android_tz_platform_arrivals').first()).n);
+let socket,forward;
+try{
+ await migrate(pool);await pg.exec('SET search_path TO yj_platform_v1,pg_catalog');
+ await db.prepare('INSERT INTO account_access(member_id,enabled,updated_at) VALUES(?,1,?)').bind('tz:1',Date.now()).run();
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));port=server.address().port;origin='http://localhost:'+port;process.env.APP_ORIGIN=origin;
+ if(process.argv.includes('--self-check')){
+  const headers={'user-agent':'Mozilla/5.0 (Linux; Android 14; Pixel) Chrome/135.0 Mobile Safari/537.36'};
+  const denied=await fetch(origin+'/qa/denied',{headers,redirect:'manual'});assert.equal(denied.status,303);
+  const anon=await fetch(origin+'/platforms',{headers,redirect:'manual'});assert.equal(anon.status,303);
+  const issued=await fetch(origin+'/qa/allowed',{headers,redirect:'manual'});
+  const cookie=issued.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+  const picker=await fetch(origin+'/platforms',{headers:{...headers,cookie}}),html=await picker.text();
+  assert.equal(picker.status,200);const proof=/data-arrival-proof="([a-f0-9]{64})"/.exec(html)?.[1];assert.ok(proof);
+  for(let i=0;i<2;i++){const post=await fetch(origin+'/platforms/arrival',{method:'POST',headers:{...headers,cookie,origin,'x-xz-picker-arrival':proof}});assert.equal(post.status,204);}
+ }else{
+  execFileSync('adb',['reverse','tcp:'+port,'tcp:'+port]);forward=true;
+  const pages=await(await fetch('http://127.0.0.1:9222/json/list')).json();const page=pages.find(t=>t.type==='page');assert.ok(page);
+  socket=new WebSocket(page.webSocketDebuggerUrl);await new Promise((r,j)=>{socket.onopen=r;socket.onerror=j;});
+  let sequence=0;const pending=new Map();
+  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,msg=>msg.error?reject(Error(msg.error.message)):resolve(msg.result));socket.send(JSON.stringify({id,method,params}));});
+  socket.onmessage=e=>{const msg=JSON.parse(e.data);if(msg.id&&pending.has(msg.id)){const fn=pending.get(msg.id);pending.delete(msg.id);fn(msg);}};
+  const evaluate=async expression=>(await cdp('Runtime.evaluate',{expression,returnByValue:true})).result.value;
+  const browser=await cdp('Browser.getVersion');assert.match(browser.userAgent,/Android/);assert.match(browser.product,/Chrome\//);
+  await cdp('Page.enable');await cdp('Runtime.enable');
+  await cdp('Page.navigate',{url:origin+'/qa/denied'});
+  await until(async()=>blockedLogin===1&&redirected===1&&await evaluate("location.pathname==='/login'"),'unauthorized local login stays signed out');
+  assert.equal(await total(),0);
+  await cdp('Page.navigate',{url:origin+'/qa/allowed'});
+  await until(async()=>successPages===1&&await evaluate("location.pathname==='/platforms' && !!document.querySelector('#xz-platform option[value=SPORTS]:checked')"),'actual authorized release picker became visible');
+  await until(async()=>acceptedPosts>=1&&await total()===1,'visible native Chrome render confirmed once');
+  await cdp('Page.reload',{ignoreCache:true});
+  await until(async()=>successPages>=2&&acceptedPosts>=2,'reload delivered a second receipt');
+  console.log('PASS '+browser.product+' on Android rendered the release member picker and retried its receipt after reload.');
+ }
+ assert.deepEqual(errors,[]);assert.equal(blockedLogin,1);assert.equal(redirected,1);assert.equal(await total(),1);
+ console.log('PASS denied synthetic identity returned to login (zero arrivals); approved synthetic TZ identity received a genuine local session; real GET /platforms, real POST /platforms/arrival and isolated database counted exactly once.');
+}finally{
+ if(socket)socket.close();if(forward)execFileSync('adb',['reverse','--remove','tcp:'+port]);server.closeAllConnections();
+ if(server.listening)await new Promise(r=>server.close(r));await pg.close();
+}

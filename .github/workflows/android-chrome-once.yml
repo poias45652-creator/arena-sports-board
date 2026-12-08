@@ -74,3 +74,15 @@ jobs:
           adb forward tcp:9222 localabstract:chrome_devtools_remote
           curl -fsS --retry 8 --retry-all-errors --retry-delay 2 http://127.0.0.1:9222/json/version
           node --experimental-websocket qa-android/public-ui.cjs
+      - name: Check out the exact deployed release for isolated member testing
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b88715286683fb9b93ff0cdb9d38e627c435799a
+          path: qa-release
+          persist-credentials: false
+      - name: Verify native Android Chrome with an isolated first-party member session
+        working-directory: qa-release
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --experimental-websocket ../qa-android/verified-picker-android.mjs
