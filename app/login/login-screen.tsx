@@ -3,7 +3,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {loginLandingPage} from '@/lib/admin-navigation';
 import {watchLoginConnection} from '@/lib/mobile-login-resume';
 import {loginSource} from '@/lib/login-source';
-import {normalizeMobileHandoffExpiry} from '@/lib/tz-mobile-handoff-clock';
+import {normalizeMobileHandoffExpiry,serverLoginWindow} from '@/lib/tz-mobile-handoff-clock';
 import {useIsMobile} from '@/hooks/use-mobile';
 import {Eye,EyeOff,Gamepad2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -192,7 +192,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     popup=openMobileTzPopup(window);
     if(!popup)throw new Error('瀏覽器未能開啟 TZ 分頁。請允許星準開啟彈出式視窗，再按「前往 TZ 登入」。');
    }
-   const requestStarted=mobileHandoff?performance.now():0;
+   const requestStarted=usesHandoffLogin?performance.now():0;
    const r=await fetch(usesHandoffLogin?(mobileHandoff?'/api/tz-handoff?mobile=1':'/api/tz-handoff'):usesBrowserLogin?'/api/tz-browser-login':portal?'/api/session?portal=1':'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(usesBrowserLogin?40000:25000)});
    const d=await r.json();if(!r.ok)throw new Error(typeof d.error==='string'?d.error:'登入失敗');
    if(usesHandoffLogin){
@@ -200,9 +200,14 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     const cancelStarted=()=>attemptId?fetch('/api/tz-handoff',{method:'DELETE',headers:{'X-TZ-Login-Attempt':attemptId},cache:'no-store',keepalive:true,signal:AbortSignal.timeout(10000)}).catch(()=>{}):Promise.resolve();
     if(!mounted.current||generation!==loginGeneration.current){await cancelStarted();return;}
     let expiresAt=d.expiresAt;
-    if(mobileHandoff){try{expiresAt=normalizeMobileHandoffExpiry(d,performance.now()-requestStarted,Date.now());}catch(error){await cancelStarted();throw error;}}
+    const elapsed=performance.now()-requestStarted;
+    if(mobileHandoff){try{expiresAt=normalizeMobileHandoffExpiry(d,elapsed);}catch(error){await cancelStarted();throw error;}}
     const incomplete=!attemptId||typeof d.pairSecret!=='string'||!/^[0-9a-f]{64}$/.test(d.pairSecret)||!Number.isSafeInteger(expiresAt);
-    if(incomplete||expiresAt<=Date.now()||expiresAt>Date.now()+180000){await cancelStarted();throw new Error(incomplete?incompleteLoginData:invalidLoginTime);}
+    if(incomplete){await cancelStarted();throw new Error(incompleteLoginData);}
+    if(!mobileHandoff){
+     const clock=serverLoginWindow(d,elapsed);
+     if(clock.state!=='active'){await cancelStarted();throw new Error(clock.state==='invalid'?incompleteLoginData:invalidLoginTime);}
+    }
     setLaunchPopup(popup);setHandoffMobile(mobileHandoff);setHandoffLogin({attemptId,pairSecret:d.pairSecret,username:account,expiresAt});setPhase('等待 TZ 登入…');return;
    }
    if(usesBrowserLogin){
