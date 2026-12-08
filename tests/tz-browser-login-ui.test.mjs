@@ -40,6 +40,7 @@ const LoginPage = (await import(moduleUrl(replaceImports(
   compile('app/login/login-screen.tsx').replace(/import ['"]\.\/[^'"]+\.css['"];?/g,''), {
     ...commonImports,
     '@/lib/admin-navigation':navigation,
+    '@/lib/mobile-login-resume':moduleUrl(compile('lib/mobile-login-resume.ts')),
     '@/lib/login-source':moduleUrl(compile('lib/login-source.ts')),
     '@/lib/tz-mobile-handoff-clock':moduleUrl(compile('lib/tz-mobile-handoff-clock.ts')),
     '@/hooks/use-mobile':moduleUrl('export const useIsMobile=()=>globalThis.__tzLoginUiMobile===true;'),

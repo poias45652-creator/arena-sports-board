@@ -6,7 +6,7 @@ import type {VerifiedBindingGuard} from './tz-login';
 const NATIVE='https://xingzhun-original-test.onrender.com';
 const PORTAL_COOKIE='__Host-xz_portal';
 export const portalCookie=(v:string,seconds:number)=>`${PORTAL_COOKIE}=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${seconds}`;
-function portalToken(cookie:string|null){
+export function portalToken(cookie:string|null){
   const parts=(cookie||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(PORTAL_COOKIE+'='));
   const v=parts.length===1?parts[0].slice(PORTAL_COOKIE.length+1):'';
   return /^[a-f0-9]{64}$/.test(v)?v:null;

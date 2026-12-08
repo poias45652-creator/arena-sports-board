@@ -1,6 +1,6 @@
 import {requestOrigin} from './request-origin';
 import {verifyTurnstile} from './turnstile';
-import {hash,sessionToken,sessionCookie,readSession,PLATFORM_ADMIN_USERNAME,OFA_MEMBER_USERNAMES} from './arena-session';
+import {markAndroidTzLogin,hash,sessionToken,sessionCookie,readSession,PLATFORM_ADMIN_USERNAME,OFA_MEMBER_USERNAMES} from './arena-session';
 import {handleTzBinding} from './tz-binding-service';
 import {credentialKey,decryptToken,encryptToken} from './tz-credentials';
 const OFA_ADMINS=['dvp0322','dvp038','dvp03068','tzt05','vrv01'];
@@ -103,14 +103,14 @@ export async function finishVerifiedLogin(request:Request,db:any,secret:string,v
    const portal=verified.preserveIdentity
     ?await tableOnlySession(member,binding.username,binding.expires_at,guard)
     :await tableOnlySession(member,binding.username,binding.expires_at);
+   const issued=portal?.match(/^__Host-xz_portal=([a-f0-9]{64})(?:;|$)/)?.[1];
    if(verified.preserveIdentity&&!await db.prepare(identitySql).bind(...identityValues()).first()){
     // A custom issuer must not leave its newly issued portal usable if a
     // concurrent rebind occurred while it checked external table permissions.
-    const issued=portal?.match(/^__Host-xz_portal=([a-f0-9]{64})(?:;|$)/)?.[1];
     if(issued)await db.prepare('DELETE FROM xz_portal_sessions WHERE token_hash=?').bind(await hash(issued)).run();
     return response({code:'identity_conflict',error:'登入期間會員資料已變更，請重新開始登入。'},409);
    }
-   if(portal){const ok=response({signedIn:true,platforms:true,source},200,sessionCookie('',0));ok.headers.append('Set-Cookie',portal);return ok;}
+   if(portal){const ok=response({signedIn:true,platforms:true,source},200,sessionCookie('',0));ok.headers.append('Set-Cookie',portal);return markAndroidTzLogin(ok,request,source,issued??null);}
  }
  if(!access)return response({code:'approval_required',error:'帳號驗證成功，尚未取得網站授權。請聯繫作者，由管理員開通後再登入。'},403,sessionCookie('',0));
  if(access.enabled!==1)return response({code:'access_disabled',error:'網站授權已停用，請聯繫作者。'},403,sessionCookie('',0));
@@ -140,5 +140,5 @@ export async function finishVerifiedLogin(request:Request,db:any,secret:string,v
   return response({code:'identity_conflict',error:'登入期間會員資料已變更，請重新開始登入。'},409,sessionCookie('',0));
  }
  if(!established)return response({error:'帳號使用權已變更，請聯絡管理員'},403,sessionCookie('',0));
- return response({signedIn:true,username:binding.username,source,isAdmin},200,sessionCookie(session,Math.floor((expires-now)/1000)));
+ return markAndroidTzLogin(response({signedIn:true,username:binding.username,source,isAdmin},200,sessionCookie(session,Math.floor((expires-now)/1000))),request,source,session);
 }

@@ -18,8 +18,7 @@ export function isAppleMobileDevice(win:Pick<Window,'navigator'>){
 }
 
 export function isMobileLoginDevice(win:Pick<Window,'innerWidth'|'navigator'>){
- const {userAgent,maxTouchPoints}=win.navigator;
- return win.innerWidth<768||/iPhone|iPad|iPod/i.test(userAgent)||(/Macintosh/i.test(userAgent)&&maxTouchPoints>1);
+ return win.innerWidth<768 || /\bAndroid\b/i.test(win.navigator.userAgent) || isAppleMobileDevice(win);
 }
 
 export function isStandaloneMobileLogin(win:Pick<Window,'navigator'|'matchMedia'>){

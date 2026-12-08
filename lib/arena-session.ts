@@ -1,3 +1,4 @@
+import {createHmac} from 'node:crypto';
 // These ordinary accounts use OFA credentials and require separate product grants.
 export const OFA_MEMBER_USERNAMES: readonly string[] = ['dvp060', 'dvp552'];
 export const SESSION_COOKIE='__Host-arena_tz';
@@ -25,3 +26,25 @@ export async function readSession(db:any,cookie:string|null){
  }
  const token=sessionToken(cookie);if(!token)return null;return db.prepare('SELECT s.member_id AS memberId, b.username, s.expires_at AS expiresAt FROM arena_sessions s JOIN tz_bindings b ON b.member_id=s.member_id JOIN account_access a ON a.member_id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND b.expires_at>? AND a.enabled=1 AND (a.expires_at IS NULL OR a.expires_at>?)').bind(await hash(token),Date.now(),Date.now(),Date.now()).first();}
 export function sessionCookie(token:string,maxAge:number){return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;}
+
+export const androidArrivalCookie='__Host-xz_android_arrival';
+export const androidArrivalLifetime=10*60*1000;
+export function androidChrome(request:Request){
+ const ua=request.headers.get('user-agent')??'';
+ if(!/\bAndroid\b/i.test(ua) || !/\bChrome\/\d/i.test(ua) ||
+    /\b(?:wv|EdgA|OPR|SamsungBrowser|YaBrowser|UCBrowser|DuckDuckGo|FBAN|FBAV|Instagram|Line\/)/i.test(ua))return false;
+ const brands=request.headers.get('sec-ch-ua');
+ if(brands && !/"Google Chrome"\s*;/i.test(brands))return false;
+ return !brands || !/"(?:Microsoft Edge|Opera|Brave|Samsung Internet)"\s*;/i.test(brands);
+}
+
+export function arrivalTag(session:string,purpose:'issued'|'picker',issuedAt:string){
+ return createHmac('sha256',session).update('xz:android-tz-arrival:'+purpose+':'+issuedAt).digest('hex');
+}
+export function markAndroidTzLogin(response:Response,request:Request,source:string,session:string|null,now=Date.now()){
+ if(source==='tz' && session && androidChrome(request)){
+  const time=String(now);
+  response.headers.append('Set-Cookie',`${androidArrivalCookie}=${time}.${arrivalTag(session,'issued',time)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${androidArrivalLifetime/1000}`);
+ }
+ return response;
+}

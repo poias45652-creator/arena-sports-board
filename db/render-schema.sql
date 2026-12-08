@@ -272,6 +272,14 @@ CREATE TABLE IF NOT EXISTS xz_portal_sessions (
 );
 CREATE INDEX IF NOT EXISTS xz_portal_sessions_expiry ON xz_portal_sessions(expires_at);
 
+-- Receipt deduplication uses one flag on the existing, expiring login session.
+ALTER TABLE arena_sessions ADD COLUMN IF NOT EXISTS android_arrival_counted boolean NOT NULL DEFAULT false;
+ALTER TABLE xz_portal_sessions ADD COLUMN IF NOT EXISTS android_arrival_counted boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS android_tz_platform_arrivals (
+  day date PRIMARY KEY,
+  total bigint NOT NULL CHECK(total>0)
+);
+
 -- This guest trial is separate from all member and admin identities.
 CREATE TABLE IF NOT EXISTS mt_guest_ip_secret (
   singleton boolean PRIMARY KEY CHECK (singleton),

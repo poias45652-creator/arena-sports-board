@@ -8,7 +8,7 @@ export const pickerHtml = `<!doctype html>
   <link rel="icon" href="/brand/xingzhun-icon-192-v1.png">
   <link rel="stylesheet" href="/member-platforms/background.css">
   <link rel="stylesheet" href="/member-platforms/platform-picker.css">
-  <script defer src="/member-platforms/picker.js?v=20261110"></script>
+  <script defer src="/member-platforms/picker.js?v=20261208"></script>
 </head>
 <body>
   <main id="member-portal">
@@ -33,7 +33,7 @@ export const pickerHtml = `<!doctype html>
           <h1>星準</h1>
           <p>體育/百家樂輔助系統</p>
         </div>
-        <form class="v103-welcome-body" method="post" action="/platforms/launch" id="launch">
+        <form class="v103-welcome-body" method="post" action="/platforms/launch" id="launch" data-arrival-proof="ARRIVAL_PROOF">
           <div class="metrix-platform-picker"><select name="platform" id="xz-platform" aria-label="選擇平台">PLATFORM_OPTIONS</select></div>
           <button type="submit" class="v103-submit" SUBMIT_STATE>進入系統 <b aria-hidden="true">→</b></button>
           ADMIN_HOME_LINK
