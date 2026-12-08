@@ -270,7 +270,10 @@ async function preparedPage(t,{username='fixture-tz',enabled=true,browserEnabled
     browser.timeline.push({kind:'request',path,method:options.method||'GET'});
     if(options.method==='POST') {
       if(postHandler)return postHandler(path,options);
-      if(path==='/api/tz-handoff'||path==='/api/tz-handoff?mobile=1')return Response.json(startResult||{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000,...(path.endsWith('?mobile=1')?{serverNow:Date.now()}:{})});
+      if(path==='/api/tz-handoff'||path==='/api/tz-handoff?mobile=1'){
+        const serverNow=Date.now();
+        return Response.json(startResult||{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow,expiresAt:serverNow+180_000});
+      }
       if(path==='/api/tz-browser-login')return Response.json({attemptId:'12345678-1234-4123-8123-123456789abc',viewUrl:'https://relay.example/s/fixture',expiresAt:Date.now()+180_000});
       return Response.json({signedIn:true,source:username==='dvp060'?'ofa':'tz'});
     }
@@ -827,18 +830,60 @@ test('two submits before rendering create only one pairing',async t=>{
   const page=await preparedPage(t,{postHandler:()=>new Promise(resolve=>{release=resolve;})});
   const first=page.submit(),second=page.submit();
   assert.equal(page.calls.filter(call=>call.method==='POST').length,1);
-  release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000}));
+  const serverNow=Date.now();
+  release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow,expiresAt:serverNow+180_000}));
   await Promise.all([first,second]);assert.ok(nodes(page.ui.render()).some(node=>node.type==='TzBookmark'));page.ui.unmount();
 });
 
-test('invalid pairing secret or overlong lifetime is cancelled and never shown',async t=>{
+for(const offset of [-86_400_000,86_400_000]){
+  test(`desktop login shows no clock error with a device offset of ${offset} ms`,async t=>{
+    const serverNow=1_800_000_000_000;
+    let wallTime=serverNow,monotonic=100;
+    t.mock.method(Date,'now',()=>wallTime);
+    t.mock.method(performance,'now',()=>monotonic);
+    const page=await preparedPage(t,{postHandler(){
+      wallTime=serverNow+offset;
+      monotonic+=250;
+      return Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow,expiresAt:serverNow+5000});
+    }});
+    await page.submit();
+    const tree=nodes(page.ui.render());
+    assert.equal(tree.some(node=>node.props?.role==='alert'),false);
+    const submit=tree.find(node=>node.type==='Button'&&node.props.type==='submit');
+    assert.equal(submit.props.children,'等待 TZ 登入…');
+    assert.equal(submit.props.disabled,true);
+    assert.equal(page.calls.some(call=>call.method==='DELETE'),false);
+    page.ui.unmount();
+  });
+}
+
+test('desktop login rejects a response whose remaining server lifetime elapsed in transit',async t=>{
+  const serverNow=1_800_000_000_000;
+  let monotonic=100;
+  t.mock.method(Date,'now',()=>serverNow-86_400_000);
+  t.mock.method(performance,'now',()=>monotonic);
+  const page=await preparedPage(t,{postHandler(){
+    monotonic+=5000;
+    return Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow,expiresAt:serverNow+5000});
+  }});
+  await page.submit();
+  const alert=nodes(page.ui.render()).find(node=>node.props?.role==='alert');
+  assert.ok(alert?.props.children.includes('XZ-L02'));
+  assert.ok(page.calls.some(call=>call.method==='DELETE'));
+  page.ui.unmount();
+});
+
+test('invalid pairing data, missing server time and invalid lifetimes are rejected',async t=>{
+  const serverNow=Date.now();
   for(const [bad,reason] of [
     [{pairSecret:'invalid'},'XZ-L01'],
-    [{expiresAt:Date.now()+240_000},'XZ-L02'],
-    [{expiresAt:Date.now()-1},'XZ-L02'],
-    [{expiresAt:String(Date.now()+120_000)},'XZ-L01'],
+    [{serverNow:undefined},'XZ-L01'],
+    [{serverNow:String(serverNow)},'XZ-L01'],
+    [{expiresAt:serverNow+180_001},'XZ-L02'],
+    [{expiresAt:serverNow},'XZ-L02'],
+    [{expiresAt:String(serverNow+120_000)},'XZ-L01'],
   ]){
-    const page=await preparedPage(t,{startResult:{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000,...bad}});
+    const page=await preparedPage(t,{startResult:{attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow,expiresAt:serverNow+180_000,...bad}});
     await page.submit();const tree=nodes(page.ui.render());
     assert.equal(tree.some(node=>node.type==='TzHandoff'||node.type==='TzBookmark'),false);
     assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
@@ -894,7 +939,8 @@ test('late pairing creation after page unmount is revoked without exposing pairi
   let release;
   const page=await preparedPage(t,{postHandler:()=>new Promise(resolve=>{release=resolve;})});
   const pending=page.submit();page.ui.unmount();
-  release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,expiresAt:Date.now()+180_000}));
+  const serverNow=Date.now();
+  release(Response.json({attemptId:ATTEMPT,pairSecret:PAIR_SECRET,serverNow,expiresAt:serverNow+180_000}));
   await pending;
   assert.ok(page.calls.some(call=>call.method==='DELETE'&&call.headers['X-TZ-Login-Attempt']===ATTEMPT));
   assert.deepEqual(page.browser.redirects,[]);
