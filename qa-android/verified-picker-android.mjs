@@ -1,6 +1,8 @@
 // Run under the checked-out release with ROOT as cwd. All accounts and data live only in PGlite.
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import https from 'node:https';
+import {tmpdir} from 'node:os';
 import fs from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -40,7 +42,15 @@ function reply(res,response,head=false){
  const cookies=response.headers.getSetCookie();if(cookies.length)res.setHeader('set-cookie',cookies);
  return response.arrayBuffer().then(buf=>res.end(head?undefined:Buffer.from(buf)));
 }
-const server=http.createServer(async(req,res)=>{
+const selfCheck=process.argv.includes('--self-check');
+const tlsDir=selfCheck?null:fs.mkdtempSync(resolve(tmpdir(),'xz-browser-https-'));
+function makeServer(handler){
+ if(selfCheck)return http.createServer(handler);
+ const keyFile=resolve(tlsDir,'key.pem'),certFile=resolve(tlsDir,'cert.pem');
+ execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',keyFile,'-out',certFile,'-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost,IP:127.0.0.1'],{stdio:'ignore'});
+ return https.createServer({key:fs.readFileSync(keyFile),cert:fs.readFileSync(certFile)},handler);
+}
+const server=makeServer(async(req,res)=>{
  try{
   const request=new Request(new URL(req.url,origin),{method:req.method,headers:req.headers});
   const path=new URL(request.url).pathname;
@@ -76,12 +86,12 @@ async function until(fn,label,timeout=15000){
  throw Error('Timeout: '+label);
 }
 const total=async()=>Number((await db.prepare('SELECT COALESCE(sum(total),0) AS n FROM android_tz_platform_arrivals').first()).n);
-let socket,forward;
+let socket,forward,restoreCertChecks;
 try{
  await migrate(pool);await pg.exec('SET search_path TO yj_platform_v1,pg_catalog');
  await db.prepare('INSERT INTO account_access(member_id,enabled,updated_at) VALUES(?,1,?)').bind('tz:1',Date.now()).run();
- await new Promise(r=>server.listen(0,'127.0.0.1',r));port=server.address().port;origin='http://localhost:'+port;process.env.APP_ORIGIN=origin;
- if(process.argv.includes('--self-check')){
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));port=server.address().port;origin=(selfCheck?'http':'https')+'://localhost:'+port;process.env.APP_ORIGIN=origin;
+ if(selfCheck){
   const headers={'user-agent':'Mozilla/5.0 (Linux; Android 14; Pixel) Chrome/135.0 Mobile Safari/537.36'};
   const denied=await fetch(origin+'/qa/denied',{headers,redirect:'manual'});assert.equal(denied.status,303);
   const anon=await fetch(origin+'/platforms',{headers,redirect:'manual'});assert.equal(anon.status,303);
@@ -96,7 +106,17 @@ try{
   socket=new WebSocket(page.webSocketDebuggerUrl);await new Promise((r,j)=>{socket.onopen=r;socket.onerror=j;});
   let sequence=0;const pending=new Map();
   const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,msg=>msg.error?reject(Error(msg.error.message)):resolve(msg.result));socket.send(JSON.stringify({id,method,params}));});
-  socket.onmessage=e=>{const msg=JSON.parse(e.data);if(msg.id&&pending.has(msg.id)){const fn=pending.get(msg.id);pending.delete(msg.id);fn(msg);}};
+  socket.onmessage=e=>{
+   const msg=JSON.parse(e.data);
+   if(msg.method==='Security.certificateError'){
+    const {eventId,requestURL,errorType}=msg.params;
+    const isFixture=new URL(requestURL).origin===origin && errorType==='ERR_CERT_AUTHORITY_INVALID';
+    cdp('Security.handleCertificateError',{eventId,action:isFixture?'continue':'cancel'}).catch(error=>errors.push(error.message));
+   }
+   if(msg.id&&pending.has(msg.id)){const fn=pending.get(msg.id);pending.delete(msg.id);fn(msg);}
+  };
+  await cdp('Security.enable');await cdp('Security.setOverrideCertificateErrors',{override:true});
+  restoreCertChecks=()=>cdp('Security.setOverrideCertificateErrors',{override:false});
   const evaluate=async expression=>(await cdp('Runtime.evaluate',{expression,returnByValue:true})).result.value;
   const browser=await cdp('Browser.getVersion');assert.match(browser.userAgent,/Android/);assert.match(browser.product,/Chrome\//);
   await cdp('Page.enable');await cdp('Runtime.enable');
@@ -113,6 +133,6 @@ try{
  assert.deepEqual(errors,[]);assert.equal(blockedLogin,1);assert.equal(redirected,1);assert.equal(await total(),1);
  console.log('PASS denied synthetic identity returned to login (zero arrivals); approved synthetic TZ identity received a genuine local session; real GET /platforms, real POST /platforms/arrival and isolated database counted exactly once.');
 }finally{
- if(socket)socket.close();if(forward)execFileSync('adb',['reverse','--remove','tcp:'+port]);server.closeAllConnections();
- if(server.listening)await new Promise(r=>server.close(r));await pg.close();
+ if(restoreCertChecks)await restoreCertChecks();if(socket)socket.close();if(forward)execFileSync('adb',['reverse','--remove','tcp:'+port]);server.closeAllConnections();
+ if(server.listening)await new Promise(r=>server.close(r));await pg.close();if(tlsDir)fs.rmSync(tlsDir,{recursive:true,force:true});
 }
