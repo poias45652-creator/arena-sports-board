@@ -1,6 +1,6 @@
-import {OFA_MEMBER_USERNAMES} from './login-source';
-// Use exactly the same provider mapping as the sports member editor.
-const ofa=OFA_MEMBER_USERNAMES.map(n=>"'"+n.replaceAll("'","''")+"'").join(',');
+import {OFA_ADMIN_USERNAMES,OFA_MEMBER_USERNAMES} from './login-source';
+// Only match the configured OFA identity for these names, never a same-name TZ binding.
+const ofa=[...OFA_MEMBER_USERNAMES,...OFA_ADMIN_USERNAMES].map(n=>"'"+n.replaceAll("'","''")+"'").join(',');
 const provider=`((b.member_id LIKE 'tz:%' AND lower(b.username) NOT IN (${ofa})) OR (b.member_id LIKE 'ofa:%' AND lower(b.username) IN (${ofa})))`;
 export const grants=`
 SELECT lower(b.username) AS uname,b.member_id AS gid,a.enabled,a.expires_at
