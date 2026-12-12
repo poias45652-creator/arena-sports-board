@@ -21,7 +21,7 @@ export async function sportsView(request:Request,db:Database,name:string){
  AND (expires_at IS NULL OR expires_at>?) HAVING count(*)=1 RETURNING view_id`)
  .bind(await hash(token),randomUUID(),name,now+12*3600000,name,now).first();
  if(!pass)return reply({error:'請確認帳號與體育權限。'},403);
- const response=reply({signedIn:true,username:'體育訪客',source:'sports',accessMode:'view_only',isAdmin:false});
+ const response=reply({signedIn:true,username:name,source:'sports',isAdmin:false});
  response.headers.append('Set-Cookie',sessionCookie(token,12*3600));
  response.headers.append('Set-Cookie',viewerCookie('',0));
  return response;
