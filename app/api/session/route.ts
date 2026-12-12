@@ -1,3 +1,5 @@
+import {deviceLogin,ordinary} from '@/lib/sports-device-login';
+import {sessionToken} from '@/lib/arena-session';
 import {env} from '@/server/runtime';
 import {getRawDb} from '@/db';
 import {issueTableOnlySession,forgetPortal,portalCookie} from '@/lib/platform-access';
@@ -13,7 +15,10 @@ async function handle(request:Request){
  try{
   if(request.method==='DELETE'){
    const result=await tzLogin(request,db,key);
-   if(result.ok){await forgetPortal(db,request.headers.get('cookie'));result.headers.append('Set-Cookie',portalCookie('',0));const token=viewerToken(request.headers.get('cookie'));if(token)await db.prepare('DELETE FROM yj_viewer_sessions WHERE token_hash=?').bind(await hash(token)).run();result.headers.append('Set-Cookie',viewerCookie('',0));}
+   if(result.ok){
+    const current=sessionToken(request.headers.get('cookie'));
+    if(current)await db.prepare('UPDATE sports_login_devices SET session_hash=NULL,session_until=NULL WHERE session_hash=?').bind(await hash(current)).run();
+    await forgetPortal(db,request.headers.get('cookie'));result.headers.append('Set-Cookie',portalCookie('',0));const token=viewerToken(request.headers.get('cookie'));if(token)await db.prepare('DELETE FROM yj_viewer_sessions WHERE token_hash=?').bind(await hash(token)).run();result.headers.append('Set-Cookie',viewerCookie('',0));}
    return result;
   }
   const config=await readTurnstileSettings(db,key);
@@ -21,8 +26,14 @@ async function handle(request:Request){
    const reader=request.clone().body?.getReader();let raw='',size=0;const decoder=new TextDecoder();
    if(reader)for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>8192){void reader.cancel();return Response.json({error:'輸入過長'},{status:413});}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();
    let input:any;try{input=JSON.parse(raw);}catch{/* Existing login handler returns the validation error. */}raw='';
-   if(typeof input?.username==='string'&&input.username.trim()&&loginSource(input.username)==='tz'){
-     return Response.json({error:'此登入方式暫停使用，請聯繫管理員確認帳號授權。'},{status:403,headers:{'Cache-Control':'no-store'}});
+   if(typeof input?.username==='string'&&input.username.trim()){
+    const name=input.username.trim().toLowerCase();
+    if(ordinary(name)&&(loginSource(name)==='tz'||input.deviceLogin===true)){
+     const result=await deviceLogin(request,db,input,config);
+     if(result.status===200)result.headers.append('Set-Cookie',portalCookie('',0));
+     return result;
+    }
+    if(loginSource(name)==='tz')return Response.json({error:'此帳號不適用裝置登入。'},{status:403});
    }
    if(typeof input?.username==='string'&&input.username.trim().toLowerCase()===VIEWER_USERNAME){const response=await viewerLogin(request,db,input,config);if(response.ok)response.headers.append('Set-Cookie',portalCookie('',0));return response;}
   }
