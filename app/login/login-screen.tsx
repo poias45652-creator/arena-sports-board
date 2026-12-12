@@ -93,7 +93,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     resetLogin(message);
    }}
  }
- const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4"><label className="block">帳號<Input autoComplete="username" placeholder="輸入帳號" value={username} onChange={e=>{loginGeneration.current++;submitLock.current=false;setBusy(false);setError('');setPassword('');setShowPassword(false);setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{!passwordMode?<label className="block">密碼<Input key={accountKey} type="password" placeholder="免填，不會送出" autoComplete="off" maxLength={256} disabled={busy}/></label>:<div>
+ const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4"><label className="block">帳號<Input autoComplete="username" placeholder="輸入帳號" value={username} onChange={e=>{loginGeneration.current++;submitLock.current=false;setBusy(false);setError('');setPassword('');setShowPassword(false);setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{!passwordMode?<label className="block">密碼<Input key={accountKey} type="password" autoComplete="off" maxLength={256} disabled={busy}/></label>:<div>
   <label htmlFor="login-password" className="block">密碼</label>
   <div className="relative">
     <Input id="login-password" type={showPassword?'text':'password'} className="pr-12 [&::-ms-reveal]:hidden" autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={password} onChange={e=>setPassword(e.target.value)} required maxLength={256} disabled={busy}/>
