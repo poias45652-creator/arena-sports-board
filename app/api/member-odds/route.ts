@@ -1,5 +1,5 @@
 import {memberIdentity} from '@/lib/member-identity';
-import {headers} from 'next/headers';
+import {dedicatedSnapshot} from '@/lib/dedicated-super';
 import {getRawDb} from '@/db';
 import {GET as hrGET} from '../hr9988/route';
 import {GET as sharedGET} from '../super007/route';
@@ -15,6 +15,12 @@ export async function GET(request:Request){
   }
 
   const memberId=await memberIdentity();
+  if(memberId){
+   const dedicated=await dedicatedSnapshot();
+   if(dedicated&&(!league||dedicated.internationalGames?.some(g=>g.league===league))){
+    return scoped(Response.json(dedicated,{headers:{'Cache-Control':'private, no-store',Vary:'Cookie'}}));
+   }
+  }
   if(memberId){const binding=await getRawDb().prepare('SELECT game_url FROM tz_bindings WHERE member_id=?').bind(memberId).first<{game_url:string|null}>();if(binding?.game_url||memberId.startsWith('ofa:'))return scoped(await hrGET(request));}
   const response=await sharedGET();response.headers.set('Cache-Control','private, no-store');response.headers.set('Vary','Cookie');return scoped(response);
  }catch{return Response.json({error:'無法確認個人資料來源，請稍後重試。',games:[],fetchedAt:null},{status:503,headers:{'Cache-Control':'private, no-store'}});}
