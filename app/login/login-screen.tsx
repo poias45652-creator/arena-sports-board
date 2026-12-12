@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {OFA_ADMIN_USERNAMES,VIEWER_USERNAME} from '@/lib/login-source';
+import {VIEWER_USERNAME} from '@/lib/login-source';
 import {loginLandingPage} from '@/lib/admin-navigation';
 import {watchLoginConnection} from '@/lib/mobile-login-resume';
 import {useIsMobile} from '@/hooks/use-mobile';
@@ -32,8 +32,8 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const mainRef=useLoginViewport();const [required,setRequired]=useState<boolean|null>(null);const [siteKey,setSiteKey]=useState('');const [attempt,setAttempt]=useState(0);const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[phase,setPhase]=useState('驗證中…');
  const [siteCaptcha,setSiteCaptcha]=useState({scope:'',token:''});
  const accountKey=username.trim().toLowerCase();
- const ofaAdmin=OFA_ADMIN_USERNAMES.includes(accountKey);
- const passwordMode=accountKey===VIEWER_USERNAME||(ofaAdmin&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('admin'));
+ const [adminEntry,setAdminEntry]=useState(false);
+ const passwordMode=adminEntry||accountKey===VIEWER_USERNAME;
  const scope=JSON.stringify([username,attempt]);
  const onSiteToken=useCallback((token:string)=>setSiteCaptcha({scope,token}),[scope]);
  const turnstileToken=siteCaptcha.scope===scope?siteCaptcha.token:'';
@@ -41,6 +41,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const captchaPending=passwordMode&&(required===null||(required&&!turnstileToken));
  useEffect(()=>{
   const params=new URLSearchParams(window.location.search);
+  setAdminEntry(params.has('admin'));
   setMobileDevice(isMobileLoginDevice(window));
   setForcedMobile(params.get('mobile')==='1');
   if(mobileEntry){
@@ -67,7 +68,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  },[mobileEntry]);
  function resetLogin(message=''){submitLock.current=false;setError(message);setBusy(false);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}
  async function finishLogin(d:{source?:string;isAdmin?:boolean;platforms?:boolean;accessMode?:string}){setPhase('登入中…');const query=new URLSearchParams(window.location.search);
- if(d.source==='ofa'&&d.isAdmin&&passwordMode){window.location.assign(loginLandingPage(new URLSearchParams({admin:query.get('admin')||''}),d)!);return;}
+ if(d.isAdmin&&adminEntry){window.location.assign(loginLandingPage(new URLSearchParams({admin:query.get('admin')||''}),d)!);return;}
  if(d.source==='sports'){window.location.assign(memberDestination());return;}
  const landing=loginLandingPage(query,d);
  if(landing){window.location.assign(landing);return;}
@@ -79,7 +80,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
   const generation=++loginGeneration.current,account=username.trim();
   setBusy(true);setPhase('驗證中…');setError('');
   const query=new URLSearchParams(window.location.search),portal=query.get('portal')==='1'||!query.has('basketball');
-  const body=JSON.stringify(passwordMode?{username:account,turnstileToken,password}:{username:account,sportsView:true});
+  const body=JSON.stringify(passwordMode?{username:account,turnstileToken,password,adminEntry}:{username:account,sportsView:true});
   setPassword('');setShowPassword(false);
   try{
    const r=await fetch(portal?'/api/session?portal=1':'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(25000)});
@@ -101,7 +102,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
       {showPassword?<EyeOff size={19} aria-hidden="true"/>:<Eye size={19} aria-hidden="true"/>}
     </button>
   </div>
-</div>}{passwordMode&&required&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{passwordMode&&required===null&&(settingsUnavailable?<div><p role="alert">暫時無法讀取登入設定，請確認網路後重試。</p><Button type="button" variant="outline" onClick={()=>reloadSettings.current?.()}>重新讀取登入設定</Button></div>:<p role="status">正在讀取登入設定…</p>)}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending}>{busy?phase:passwordMode&&ofaAdmin?'登入後台':'登入'}</Button></form>;
+</div>}{passwordMode&&required&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{passwordMode&&required===null&&(settingsUnavailable?<div><p role="alert">暫時無法讀取登入設定，請確認網路後重試。</p><Button type="button" variant="outline" onClick={()=>reloadSettings.current?.()}>重新讀取登入設定</Button></div>:<p role="status">正在讀取登入設定…</p>)}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending}>{busy?phase:adminEntry?'登入後台':'登入'}</Button></form>;
  if(mobileFlow)return <main className="xz-mobile-login">
   <div className="xz-mobile-login-shell">
    <header className="xz-mobile-login-header">
