@@ -1,4 +1,4 @@
-import {deviceLogin,ordinary} from '@/lib/sports-device-login';
+import {sportsView,ordinary} from '@/lib/sports-device-login';
 import {sessionToken} from '@/lib/arena-session';
 import {env} from '@/server/runtime';
 import {getRawDb} from '@/db';
@@ -17,6 +17,7 @@ async function handle(request:Request){
    const result=await tzLogin(request,db,key);
    if(result.ok){
     const current=sessionToken(request.headers.get('cookie'));
+    if(current)await db.prepare('DELETE FROM sports_view_passes WHERE token_hash=?').bind(await hash(current)).run();
     if(current)await db.prepare('UPDATE sports_login_devices SET session_hash=NULL,session_until=NULL WHERE session_hash=?').bind(await hash(current)).run();
     await forgetPortal(db,request.headers.get('cookie'));result.headers.append('Set-Cookie',portalCookie('',0));const token=viewerToken(request.headers.get('cookie'));if(token)await db.prepare('DELETE FROM yj_viewer_sessions WHERE token_hash=?').bind(await hash(token)).run();result.headers.append('Set-Cookie',viewerCookie('',0));}
    return result;
@@ -28,12 +29,12 @@ async function handle(request:Request){
    let input:any;try{input=JSON.parse(raw);}catch{/* Existing login handler returns the validation error. */}raw='';
    if(typeof input?.username==='string'&&input.username.trim()){
     const name=input.username.trim().toLowerCase();
-    if(ordinary(name)&&(loginSource(name)==='tz'||input.deviceLogin===true)){
-     const result=await deviceLogin(request,db,input,config);
+    if(ordinary(name)&&(loginSource(name)==='tz'||input.sportsView===true||input.deviceLogin===true)){
+     const result=await sportsView(request,db,name);
      if(result.status===200)result.headers.append('Set-Cookie',portalCookie('',0));
      return result;
     }
-    if(loginSource(name)==='tz')return Response.json({error:'此帳號不適用裝置登入。'},{status:403});
+    if(loginSource(name)==='tz')return Response.json({error:'請確認帳號與體育權限。'},{status:403});
    }
    if(typeof input?.username==='string'&&input.username.trim().toLowerCase()===VIEWER_USERNAME){const response=await viewerLogin(request,db,input,config);if(response.ok)response.headers.append('Set-Cookie',portalCookie('',0));return response;}
   }

@@ -13,6 +13,11 @@ export const currentGrant=`EXISTS (SELECT 1 FROM (${grants}) g WHERE g.uname=d.u
  AND g.gid=d.grant_id AND g.enabled=1 AND (g.expires_at IS NULL OR g.expires_at>?))`;
 // A separate namespace keeps device logins out of administrator, TZ and baccarat sessions.
 export async function sportsSession(db:any,digest:string,now:number){
+ const pass=await db.prepare(`SELECT 'sports-view:'||d.view_id AS memberId,
+ '體育訪客' AS username,d.valid_until AS expiresAt,'view_only' AS accessMode
+ FROM sports_view_passes d WHERE d.token_hash=? AND d.valid_until>? AND ${currentGrant}`)
+ .bind(digest,now,now).first();
+ if(pass)return pass;
  return db.prepare(`SELECT 'sports:'||d.grant_id AS memberId,d.username_key AS username,
  d.session_until AS expiresAt FROM sports_login_devices d
  WHERE d.session_hash=? AND d.approved_at IS NOT NULL AND d.session_until>? AND d.valid_until>? AND ${currentGrant}`)

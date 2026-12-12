@@ -306,3 +306,10 @@ CREATE TABLE IF NOT EXISTS sports_login_devices (
   last_login bigint, UNIQUE(username_key,device_hash)
 );
 CREATE INDEX IF NOT EXISTS sports_device_expiry ON sports_login_devices(valid_until);
+
+-- Access to shared sports pages only. No member identity or provider credentials.
+CREATE TABLE IF NOT EXISTS sports_view_passes (
+  token_hash text PRIMARY KEY, view_id text NOT NULL UNIQUE,
+  username_key text NOT NULL, grant_id text NOT NULL, valid_until bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sports_view_expiry ON sports_view_passes(valid_until);
