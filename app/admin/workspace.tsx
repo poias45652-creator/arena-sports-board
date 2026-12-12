@@ -3,6 +3,7 @@ import {Activity,type ReactNode} from 'react';
 import Link from 'next/link';
 import {usePathname} from 'next/navigation';
 import {adminLinks,adminHome} from '@/lib/admin-navigation';
+import DeviceManager from './device-manager';
 import ViewerAccount from './viewer-account';
 import MemberConsole from './baccarat/members/console';
 
@@ -20,6 +21,7 @@ export default function AdminWorkspace({children,viewer}:{children:ReactNode;vie
         <Activity mode={members?'visible':'hidden'}>
           <main aria-label="會員管理">
             <header><h1>會員管理</h1><p>體育與百家樂可分別開通，百家樂授權適用於 DG 與 MT。</p></header>
+            <DeviceManager/>
             <div id="member-console"><MemberConsole/></div>
             {viewer&&<details className="member-viewer"><summary>唯讀測試帳號設定</summary><ViewerAccount/></details>}
           </main>
