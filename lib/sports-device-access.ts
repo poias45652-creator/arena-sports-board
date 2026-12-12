@@ -14,7 +14,7 @@ export const currentGrant=`EXISTS (SELECT 1 FROM (${grants}) g WHERE g.uname=d.u
 // A separate namespace keeps device logins out of administrator, TZ and baccarat sessions.
 export async function sportsSession(db:any,digest:string,now:number){
  const pass=await db.prepare(`SELECT 'sports-view:'||d.view_id AS memberId,
- '體育訪客' AS username,d.valid_until AS expiresAt,'view_only' AS accessMode
+ d.username_key AS username,d.valid_until AS expiresAt
  FROM sports_view_passes d WHERE d.token_hash=? AND d.valid_until>? AND ${currentGrant}`)
  .bind(digest,now,now).first();
  if(pass)return pass;
