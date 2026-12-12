@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {OFA_ADMIN_USERNAMES,VIEWER_USERNAME} from '@/lib/login-source';
+import {OFA_ADMIN_USERNAMES,VIEWER_USERNAME,loginSource} from '@/lib/login-source';
 import {loginLandingPage} from '@/lib/admin-navigation';
 import {watchLoginConnection} from '@/lib/mobile-login-resume';
 import {useIsMobile} from '@/hooks/use-mobile';
@@ -32,7 +32,10 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const mainRef=useLoginViewport();const [required,setRequired]=useState<boolean|null>(null);const [siteKey,setSiteKey]=useState('');const [attempt,setAttempt]=useState(0);const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[phase,setPhase]=useState('驗證中…');
  const [siteCaptcha,setSiteCaptcha]=useState({scope:'',token:''});
  const [pendingDevice,setPendingDevice]=useState<{checkCode:string;until:number}|null>(null);
- const passwordMode=[...OFA_ADMIN_USERNAMES,VIEWER_USERNAME].includes(username.trim().toLowerCase());
+ const [adminMode,setAdminMode]=useState<boolean|null>(null);
+ const accountKey=username.trim().toLowerCase();
+ const ofaAdmin=OFA_ADMIN_USERNAMES.includes(accountKey);
+ const passwordMode=accountKey===VIEWER_USERNAME||(ofaAdmin&&(adminMode??(typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('admin'))));
  const scope=JSON.stringify([username,attempt]);
  const onSiteToken=useCallback((token:string)=>setSiteCaptcha({scope,token}),[scope]);
  const turnstileToken=siteCaptcha.scope===scope?siteCaptcha.token:'';
@@ -66,6 +69,8 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  },[mobileEntry]);
  function resetLogin(message=''){submitLock.current=false;setError(message);setBusy(false);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}
  async function finishLogin(d:{source?:string;isAdmin?:boolean;platforms?:boolean;accessMode?:string}){setPhase('登入中…');const query=new URLSearchParams(window.location.search);
+ if(d.source==='ofa'&&d.isAdmin&&passwordMode){window.location.assign(loginLandingPage(new URLSearchParams({admin:query.get('admin')||''}),d)!);return;}
+ if(d.source==='sports'&&loginSource(username)==='ofa'){window.location.assign(memberDestination());return;}
  const landing=loginLandingPage(query,d);
  if(landing){window.location.assign(landing);return;}
  if(d.source==='sports'||d.accessMode==='view_only'){window.location.assign(memberDestination());return;}
@@ -91,7 +96,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     resetLogin(message);
    }}
  }
- const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4"><label className="block">帳號<Input autoComplete="username" placeholder="輸入帳號" value={username} onChange={e=>{loginGeneration.current++;submitLock.current=false;setBusy(false);setError('');setPendingDevice(null);setPassword('');setShowPassword(false);setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{passwordMode&&<div>
+ const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4"><label className="block">帳號<Input autoComplete="username" placeholder="輸入帳號" value={username} onChange={e=>{loginGeneration.current++;submitLock.current=false;setBusy(false);setError('');setPendingDevice(null);setPassword('');setShowPassword(false);setAdminMode(null);setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{ofaAdmin&&<button type="button" className="block w-full rounded-lg border border-amber-300/50 px-3 py-2 text-sm text-amber-200" disabled={busy} onClick={()=>{setAdminMode(!passwordMode);setPendingDevice(null);setPassword('');setShowPassword(false);resetLogin();}}>{passwordMode?'切換至體育會員免密登入':'切換至 OFA 管理員密碼登入'}</button>}{passwordMode&&<div>
   <label htmlFor="login-password" className="block">密碼</label>
   <div className="relative">
     <Input id="login-password" type={showPassword?'text':'password'} className="pr-12 [&::-ms-reveal]:hidden" autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={password} onChange={e=>setPassword(e.target.value)} required maxLength={256} disabled={busy}/>
@@ -99,7 +104,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
       {showPassword?<EyeOff size={19} aria-hidden="true"/>:<Eye size={19} aria-hidden="true"/>}
     </button>
   </div>
-</div>}{pendingDevice&&<div role="status" className="rounded-xl border border-amber-300/40 bg-amber-100/5 p-3 text-sm leading-6"><p>新裝置等待管理員核准</p><strong className="text-xl tracking-widest text-amber-200">{pendingDevice.checkCode}</strong><p>請向管理員提供帳號與上方核對碼。核准後，在這個瀏覽器再按一次登入。</p><p>申請有效至 {new Date(pendingDevice.until).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})}</p></div>}{required&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{required===null&&(settingsUnavailable?<div><p role="alert">暫時無法讀取登入設定，請確認網路後重試。</p><Button type="button" variant="outline" onClick={()=>reloadSettings.current?.()}>重新讀取登入設定</Button></div>:<p role="status">正在讀取登入設定…</p>)}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending}>{busy?phase:pendingDevice?'已核准，立即登入':'登入'}</Button></form>;
+</div>}{pendingDevice&&<div role="status" className="rounded-xl border border-amber-300/40 bg-amber-100/5 p-3 text-sm leading-6"><p>新裝置等待管理員核准</p><strong className="text-xl tracking-widest text-amber-200">{pendingDevice.checkCode}</strong><p>請向管理員提供帳號與上方核對碼。核准後，在這個瀏覽器再按一次登入。</p><p>申請有效至 {new Date(pendingDevice.until).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})}</p></div>}{required&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{required===null&&(settingsUnavailable?<div><p role="alert">暫時無法讀取登入設定，請確認網路後重試。</p><Button type="button" variant="outline" onClick={()=>reloadSettings.current?.()}>重新讀取登入設定</Button></div>:<p role="status">正在讀取登入設定…</p>)}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending}>{busy?phase:pendingDevice?'已核准，立即登入':ofaAdmin?(passwordMode?'登入後台':'登入體育站'):'登入'}</Button></form>;
  if(mobileFlow)return <main className="xz-mobile-login">
   <div className="xz-mobile-login-shell">
    <header className="xz-mobile-login-header">
