@@ -1,3 +1,20 @@
+import {after} from 'next/server';
+import {dedicatedSnapshot} from '@/lib/dedicated-super';
+let nextProbe=0;
+function checkFeed(){
+  const now=Date.now();
+  if(now<nextProbe || now>Date.parse('2026-12-13T08:44:00Z') || !process.env.XZ_S007_READ_KEY)return;
+  nextProbe=now+60000;
+  after(async()=>{
+    try{
+      const snapshot=await dedicatedSnapshot();
+      if(!snapshot){console.info('S007_RECEIVER unavailable');return;}
+      const games=[...snapshot.games,...(snapshot.internationalGames??[]),...(snapshot.sportGames??[])];
+      const open=games.filter(g=>!g.live&&g.markets.some((m:any)=>m.quotes.some((q:any)=>q.primary)));
+      console.info('S007_RECEIVER',JSON.stringify({fetchedAt:snapshot.fetchedAt,matched:games.length,open:open.length,football:open.filter(g=>g.league==='FOOTBALL').length,nba:open.filter(g=>g.league==='NBA').length}));
+    }catch{console.info('S007_RECEIVER failed');}
+  });
+}
 import {matchCollectionStatus} from '@/server/live-match-collector.mjs';
 import footballCupAdjustmentRuntime from '@/data/football/cup-adjustment-runtime.json';
 import {scheduleRevision,scheduleCatalog} from '@/lib/project-schedules';
@@ -7,6 +24,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request:Request) {
   try {
     await getRawDb().prepare('SELECT COUNT(*) AS count FROM account_access').first();
+    try{checkFeed();}catch{/* Keep database readiness independent of odds. */}
     if(new URL(request.url).searchParams.get('check')==='live-matches'){
       const matches=matchCollectionStatus(),baseball=baseballBackgroundStatus();
       return Response.json({enabled:matches.enabled&&baseball.enabled,leagues:[...matches.leagues,...baseball.leagues.map((l:{league:string;status:string;succeededAt?:string|null;checkedAt?:string|null;nextCheckAt?:string|null})=>({league:l.league,status:l.status,lastSuccessAt:l.succeededAt??null,nextCheckAt:l.nextCheckAt??null}))]}, {headers:{'Cache-Control':'no-store'}});
