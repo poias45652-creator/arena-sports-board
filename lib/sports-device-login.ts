@@ -8,7 +8,10 @@ import type {Database} from '../db';
 const reply=(body:object,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store',Vary:'Cookie'}});
 export function ordinary(name:string){
  return !!name&&name.length<=128&&!/[\s\x00-\x1f\x7f]/.test(name)&&
- ![...OFA_ADMIN_USERNAMES,VIEWER_USERNAME,PLATFORM_ADMIN_USERNAME,'vrvtest01'].includes(name);
+ ![...OFA_ADMIN_USERNAMES,VIEWER_USERNAME,'vrvtest01'].includes(name)&&
+ // This dual-role account still needs a sports grant and device approval.
+ // sportsSession issues only sports: identities, never a tz: administrator.
+ (name!==PLATFORM_ADMIN_USERNAME||name==='dvp03002');
 }
 function label(ua:string){
  const os=/iPhone|iPad/.test(ua)?'iPhone / iPad':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Macintosh/.test(ua)?'Mac':'其他裝置';
