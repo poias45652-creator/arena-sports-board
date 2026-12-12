@@ -18,7 +18,7 @@ import SessionAccount from './session-account';
 import AdminEntry from './admin-entry';
 import {useLeagueLive} from './use-league-live';
 import {useSportLive} from './use-sport-live';
-import SuperWorkspace,{SuperEntryButton} from './super-workspace';
+import SuperWorkspace from './super-workspace';
 import FootballBoard from './football-board';
 import RegionalBasketballBoard from './regional-basketball-board';
 import NbaBoard from './nba-board';
@@ -98,7 +98,6 @@ export default function Home(){
       {league==='MLB'?<><div className="ml-auto flex items-center gap-2 text-sm text-slate-400"><TimerReset className="size-4 shrink-0"/><span>最後更新時間：{updatedAt?updatedAt.toLocaleString("zh-TW",{timeZone:"Asia/Taipei",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):"等待同步"}</span></div>
       <div className="flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-3 py-1.5 text-xs font-bold text-emerald-300">{error?<WifiOff className="size-3.5"/>:<Wifi className="size-3.5"/>}{error?"連線異常":loading?"正在同步":"資料已連線"}</div></>:<div className="ml-auto text-sm text-slate-400">{league==='NPB'?'棒球・NPB 日本職棒':basketball?'籃球・'+basketball.code+' '+basketball.name:'足球・五大聯賽・歐戰・港超'}</div>}
       <Button onClick={()=>void updateAll()} disabled={updatingAll} className="bg-[#ffd538] font-black text-[#06101b] hover:bg-[#ffe36f]"><RefreshCw className={updatingAll?"animate-spin":""}/>{updatingAll?"更新中":"立即更新"}</Button>
-      <SuperEntryButton/>
       <AdminEntry/>
       <SessionAccount/>
       <a href="https://line.me/ti/p/ZuZetvA6NY" target="_blank" rel="noopener noreferrer" aria-label="LINE 聯絡我們（另開視窗）" title="LINE 聯絡我們" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffd538]"><img src="/line-contact.png" alt="LINE" width={36} height={36} className="size-9 object-contain" style={{clipPath:'inset(0 round 25%)'}}/></a>
