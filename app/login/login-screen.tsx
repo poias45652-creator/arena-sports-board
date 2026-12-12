@@ -32,10 +32,9 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const mainRef=useLoginViewport();const [required,setRequired]=useState<boolean|null>(null);const [siteKey,setSiteKey]=useState('');const [attempt,setAttempt]=useState(0);const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[phase,setPhase]=useState('驗證中…');
  const [siteCaptcha,setSiteCaptcha]=useState({scope:'',token:''});
  const [pendingDevice,setPendingDevice]=useState<{checkCode:string;until:number}|null>(null);
- const [adminMode,setAdminMode]=useState<boolean|null>(null);
  const accountKey=username.trim().toLowerCase();
  const ofaAdmin=OFA_ADMIN_USERNAMES.includes(accountKey);
- const passwordMode=accountKey===VIEWER_USERNAME||(ofaAdmin&&(adminMode??(typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('admin'))));
+ const passwordMode=accountKey===VIEWER_USERNAME||(ofaAdmin&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('admin'));
  const scope=JSON.stringify([username,attempt]);
  const onSiteToken=useCallback((token:string)=>setSiteCaptcha({scope,token}),[scope]);
  const turnstileToken=siteCaptcha.scope===scope?siteCaptcha.token:'';
@@ -96,7 +95,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     resetLogin(message);
    }}
  }
- const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4"><label className="block">帳號<Input autoComplete="username" placeholder="輸入帳號" value={username} onChange={e=>{loginGeneration.current++;submitLock.current=false;setBusy(false);setError('');setPendingDevice(null);setPassword('');setShowPassword(false);setAdminMode(null);setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{ofaAdmin&&<button type="button" className="block w-full rounded-lg border border-amber-300/50 px-3 py-2 text-sm text-amber-200" disabled={busy} onClick={()=>{setAdminMode(!passwordMode);setPendingDevice(null);setPassword('');setShowPassword(false);resetLogin();}}>{passwordMode?'切換至體育會員免密登入':'切換至 OFA 管理員密碼登入'}</button>}{passwordMode&&<div>
+ const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4"><label className="block">帳號<Input autoComplete="username" placeholder="輸入帳號" value={username} onChange={e=>{loginGeneration.current++;submitLock.current=false;setBusy(false);setError('');setPendingDevice(null);setPassword('');setShowPassword(false);setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{passwordMode&&<div>
   <label htmlFor="login-password" className="block">密碼</label>
   <div className="relative">
     <Input id="login-password" type={showPassword?'text':'password'} className="pr-12 [&::-ms-reveal]:hidden" autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={password} onChange={e=>setPassword(e.target.value)} required maxLength={256} disabled={busy}/>
