@@ -97,3 +97,17 @@
 .member-delete {margin-top:14px;} .member-delete summary {color:#e9a3a2;}
 .member-table td.member-inline-detail {text-align:left;background:#0a1921;}
 .member-feedback {padding:9px 12px;border-left:2px solid #d3af65;color:#f0d294;}
+
+.xz-devices{border:1px solid #66502b;border-radius:14px;padding:14px 18px;margin:0 0 20px;background:#0a1820}
+.xz-devices summary{font-weight:700;color:#f3ce83;cursor:pointer}
+.xz-devices p,.xz-devices span{font-size:14px;color:#bfd0d8;line-height:1.7;overflow-wrap:anywhere}
+.xz-devices p:not(:empty){margin:12px 0}
+.xz-devices section{max-height:55vh;overflow:auto}
+.xz-devices article,.xz-devices div{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.xz-devices article{padding:14px 0;border-top:1px solid #31434d;justify-content:space-between}
+.xz-devices article div:not(:last-child){display:grid;gap:3px;overflow-wrap:anywhere}
+.xz-devices b{color:#f6ce7d;letter-spacing:.06em}
+.xz-devices input,.xz-devices button{border:1px solid #61717a;background:#10232e;border-radius:8px;padding:9px 13px;max-width:100%;color:#fff}
+.xz-devices button{cursor:pointer}
+.xz-devices article button:first-child:not(:only-child){background:#efc875;color:#15212b;font-weight:700}
+.xz-devices button:disabled{opacity:.5}
