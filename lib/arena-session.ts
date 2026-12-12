@@ -1,4 +1,4 @@
-import {sportsSession} from './sports-device-access';
+import {currentGrant,sportsSession} from './sports-device-access';
 import {createHmac} from 'node:crypto';
 // These ordinary accounts use OFA credentials and require separate product grants.
 export const OFA_MEMBER_USERNAMES: readonly string[] = ['dvp060', 'dvp552'];
@@ -25,7 +25,13 @@ export async function readSession(db:any,cookie:string|null){
   const token=viewerToken(cookie);if(!token||!isYjViewerSite())return null;
   return db.prepare("SELECT s.member_id AS memberId,a.username,s.expires_at AS expiresAt,'view_only' AS accessMode FROM yj_viewer_sessions s JOIN yj_viewer_accounts a ON a.member_id=s.member_id AND a.version=s.version WHERE s.token_hash=? AND s.expires_at>? AND a.enabled=1 AND a.member_id=?").bind(await hash(token),Date.now(),VIEWER_MEMBER_ID).first();
  }
- const token=sessionToken(cookie);if(!token)return null;const digest=await hash(token);const original=await db.prepare('SELECT s.member_id AS memberId, b.username, s.expires_at AS expiresAt FROM arena_sessions s JOIN tz_bindings b ON b.member_id=s.member_id JOIN account_access a ON a.member_id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND b.expires_at>? AND a.enabled=1 AND (a.expires_at IS NULL OR a.expires_at>?)').bind(digest,Date.now(),Date.now(),Date.now()).first();return original||sportsSession(db,digest,Date.now());}
+ const token=sessionToken(cookie);if(!token)return null;const digest=await hash(token);if(token.startsWith('ad01')&&process.env.XZ_ADMIN_PASSWORD_HASH){
+  const staff=await db.prepare(`SELECT 'staff:'||d.grant_id AS memberId,d.username_key AS username,d.valid_until AS expiresAt
+    FROM xz_staff_sessions d WHERE token_hash=? AND password_version=? AND valid_until>? AND ${currentGrant}`)
+   .bind(digest,await hash(process.env.XZ_ADMIN_PASSWORD_HASH),Date.now(),Date.now()).first();
+  if(staff)return staff;
+ }
+ const original=await db.prepare('SELECT s.member_id AS memberId, b.username, s.expires_at AS expiresAt FROM arena_sessions s JOIN tz_bindings b ON b.member_id=s.member_id JOIN account_access a ON a.member_id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND b.expires_at>? AND a.enabled=1 AND (a.expires_at IS NULL OR a.expires_at>?)').bind(digest,Date.now(),Date.now(),Date.now()).first();return original||sportsSession(db,digest,Date.now());}
 export function sessionCookie(token:string,maxAge:number){return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;}
 
 export const androidArrivalCookie='__Host-xz_android_arrival';
