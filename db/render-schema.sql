@@ -313,3 +313,11 @@ CREATE TABLE IF NOT EXISTS sports_view_passes (
   username_key text NOT NULL, grant_id text NOT NULL, valid_until bigint NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sports_view_expiry ON sports_view_passes(valid_until);
+
+CREATE TABLE IF NOT EXISTS xz_staff_sessions (
+ token_hash text PRIMARY KEY, username_key text NOT NULL, grant_id text NOT NULL,
+ valid_until bigint NOT NULL, password_version text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS xz_staff_attempts (
+ bucket bigint PRIMARY KEY, attempts integer NOT NULL
+);
