@@ -297,3 +297,12 @@ ALTER TABLE mt_guest_ip_trials ADD COLUMN IF NOT EXISTS retry_ready boolean NOT 
 CREATE TABLE IF NOT EXISTS mt_guest_trial_retests (token_hash text PRIMARY KEY, claimed_by text);
 INSERT INTO mt_guest_trial_retests (token_hash) VALUES ('5838064037ed3dc9693616ad302515a3e588b85902ca114ccfaa12bf99efb0ed') ON CONFLICT DO NOTHING;
 INSERT INTO mt_guest_trial_retests (token_hash) VALUES ('f84f836cc8fdfa0c1f36b5ea536e08c5d08708f17af30b08526c4c54fbedbb40') ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS sports_login_devices (
+  id text PRIMARY KEY, username_key text NOT NULL, grant_id text NOT NULL,
+  device_hash text NOT NULL, label text NOT NULL, check_code text NOT NULL,
+  requested_at bigint NOT NULL, approved_by text, approved_at bigint,
+  valid_until bigint NOT NULL, session_hash text UNIQUE, session_until bigint,
+  last_login bigint, UNIQUE(username_key,device_hash)
+);
+CREATE INDEX IF NOT EXISTS sports_device_expiry ON sports_login_devices(valid_until);
