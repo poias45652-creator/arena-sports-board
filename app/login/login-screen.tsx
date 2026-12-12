@@ -1,5 +1,6 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
+import {OFA_ADMIN_USERNAMES,VIEWER_USERNAME} from '@/lib/login-source';
 import {loginLandingPage} from '@/lib/admin-navigation';
 import {watchLoginConnection} from '@/lib/mobile-login-resume';
 import {useIsMobile} from '@/hooks/use-mobile';
@@ -30,6 +31,8 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  const [settingsUnavailable,setSettingsUnavailable]=useState(false);
  const mainRef=useLoginViewport();const [required,setRequired]=useState<boolean|null>(null);const [siteKey,setSiteKey]=useState('');const [attempt,setAttempt]=useState(0);const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[phase,setPhase]=useState('驗證中…');
  const [siteCaptcha,setSiteCaptcha]=useState({scope:'',token:''});
+ const [pendingDevice,setPendingDevice]=useState<{checkCode:string;until:number}|null>(null);
+ const passwordMode=[...OFA_ADMIN_USERNAMES,VIEWER_USERNAME].includes(username.trim().toLowerCase());
  const scope=JSON.stringify([username,attempt]);
  const onSiteToken=useCallback((token:string)=>setSiteCaptcha({scope,token}),[scope]);
  const turnstileToken=siteCaptcha.scope===scope?siteCaptcha.token:'';
@@ -65,7 +68,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  async function finishLogin(d:{source?:string;isAdmin?:boolean;platforms?:boolean;accessMode?:string}){setPhase('登入中…');const query=new URLSearchParams(window.location.search);
  const landing=loginLandingPage(query,d);
  if(landing){window.location.assign(landing);return;}
- if(d.accessMode==='view_only'){window.location.assign(memberDestination());return;}
+ if(d.source==='sports'||d.accessMode==='view_only'){window.location.assign(memberDestination());return;}
  const connected=await fetch('/api/hr9988',{method:'POST',signal:AbortSignal.timeout(55000)});const connection=await connected.json();if(connected.status===401||connection.code==='tz_auth_expired')throw new Error(connection.error||'授權未生效，請重新驗證');window.location.assign(memberDestination());}
  async function submit(e:React.FormEvent){
   e.preventDefault();if(busy||submitLock.current)return;editedLogin.current=true;
@@ -73,18 +76,22 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
   const generation=++loginGeneration.current,account=username.trim();
   setBusy(true);setPhase('驗證中…');setError('');
   const query=new URLSearchParams(window.location.search),portal=query.get('portal')==='1'||!query.has('basketball');
-  const body=JSON.stringify({username:account,password,turnstileToken});
+  const body=JSON.stringify({username:account,turnstileToken,...(passwordMode?{password}:{deviceLogin:true})});
   setPassword('');setShowPassword(false);
   try{
    const r=await fetch(portal?'/api/session?portal=1':'/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(25000)});
    const d=await r.json();if(!r.ok)throw new Error(typeof d.error==='string'?d.error:'登入失敗');
-   if(mounted.current&&generation===loginGeneration.current)await finishLogin(d);
+   if(mounted.current&&generation===loginGeneration.current){
+    if(r.status===202&&d.pending){setPendingDevice(d);resetLogin();return;}
+    if(!d.signedIn)throw new Error('登入尚未完成，請重試。');
+    await finishLogin(d);
+   }
   }catch(e){if(mounted.current&&generation===loginGeneration.current){
     const message=e instanceof Error&&!['TypeError','SyntaxError','AbortError','TimeoutError'].includes(e.name)?e.message:'登入連線未完成，請重新嘗試。';
     resetLogin(message);
    }}
  }
- const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4"><label className="block">帳號<Input autoComplete="username" placeholder="輸入帳號" value={username} onChange={e=>{loginGeneration.current++;submitLock.current=false;setBusy(false);setError('');setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label><div>
+ const loginForm=<form onChangeCapture={()=>{editedLogin.current=true;}} onSubmit={submit} className="space-y-4"><label className="block">帳號<Input autoComplete="username" placeholder="輸入帳號" value={username} onChange={e=>{loginGeneration.current++;submitLock.current=false;setBusy(false);setError('');setPendingDevice(null);setPassword('');setShowPassword(false);setUsername(e.target.value);setSiteCaptcha({scope:'',token:''});setAttempt(n=>n+1);}} required maxLength={128} disabled={busy}/></label>{passwordMode&&<div>
   <label htmlFor="login-password" className="block">密碼</label>
   <div className="relative">
     <Input id="login-password" type={showPassword?'text':'password'} className="pr-12 [&::-ms-reveal]:hidden" autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={password} onChange={e=>setPassword(e.target.value)} required maxLength={256} disabled={busy}/>
@@ -92,7 +99,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
       {showPassword?<EyeOff size={19} aria-hidden="true"/>:<Eye size={19} aria-hidden="true"/>}
     </button>
   </div>
-</div>{required&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{required===null&&(settingsUnavailable?<div><p role="alert">暫時無法讀取登入設定，請確認網路後重試。</p><Button type="button" variant="outline" onClick={()=>reloadSettings.current?.()}>重新讀取登入設定</Button></div>:<p role="status">正在讀取登入設定…</p>)}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending}>{busy?phase:'登入'}</Button></form>;
+</div>}{pendingDevice&&<div role="status" className="rounded-xl border border-amber-300/40 bg-amber-100/5 p-3 text-sm leading-6"><p>新裝置等待管理員核准</p><strong className="text-xl tracking-widest text-amber-200">{pendingDevice.checkCode}</strong><p>請向管理員提供帳號與上方核對碼。核准後，在這個瀏覽器再按一次登入。</p><p>申請有效至 {new Date(pendingDevice.until).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})}</p></div>}{required&&<TurnstileWidget siteKey={siteKey} onToken={onSiteToken} attempt={attempt} label="星準安全驗證"/>}{required===null&&(settingsUnavailable?<div><p role="alert">暫時無法讀取登入設定，請確認網路後重試。</p><Button type="button" variant="outline" onClick={()=>reloadSettings.current?.()}>重新讀取登入設定</Button></div>:<p role="status">正在讀取登入設定…</p>)}{error&&<p role="alert" className="text-amber-300">{error}</p>}<Button type="submit" className="w-full" disabled={busy||captchaPending}>{busy?phase:pendingDevice?'已核准，立即登入':'登入'}</Button></form>;
  if(mobileFlow)return <main className="xz-mobile-login">
   <div className="xz-mobile-login-shell">
    <header className="xz-mobile-login-header">
@@ -104,7 +111,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
     {loginForm}
    </section>
    <footer className="xz-mobile-login-footer">
-    <p>網站不保存密碼</p>
+    <p>{passwordMode?'網站不保存密碼':'首次使用此瀏覽器需由管理員核准'}</p>
     <nav aria-label="登入協助">
      <a href="https://line.me/ti/p/ZuZetvA6NY" target="_blank" rel="noopener noreferrer">聯繫客服</a>
     </nav>
@@ -112,6 +119,6 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
    </footer>
   </div>
  </main>;
- return <main ref={mainRef} className="yj-login xz-theme min-h-screen flex items-center justify-center p-5 text-slate-100"><picture className="yj-login-background" aria-hidden="true"><source media="(min-width:1024px) and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce)" srcSet="/brand/xingzhun-desktop-background-v1.webp"/><source media="(min-width:1024px) and (hover:hover) and (pointer:fine)" srcSet="/brand/xingzhun-desktop-background-v1.gif"/><source media="(prefers-reduced-motion: reduce)" srcSet="/brand/xingzhun-background-still-v1.webp"/><img src="/brand/xingzhun-background-v1.gif" width={540} height={960} alt="" decoding="async" fetchPriority="high"/></picture><div className="yj-login-shade" aria-hidden="true"/><section className="panel relative z-10 w-full max-w-md p-8 space-y-6"><div className="xz-login-brand"><img src="/brand/xingzhun-icon-192-v1.png" width={80} height={80} alt=""/><h1 className="xz-login-title">星準</h1></div>{loginForm}<div className="xz-login-footer flex flex-wrap items-center gap-3"><p className="text-sm text-slate-400">網站不保存密碼。</p><div className="xz-login-actions grid w-full grid-cols-3 gap-2 sm:gap-3"><Button asChild variant="destructive" className="h-9 min-w-0 bg-red-600 px-2 sm:px-4 text-sm font-bold text-white hover:bg-red-700"><a href="https://line.me/ti/p/ZuZetvA6NY" target="_blank" rel="noopener noreferrer" aria-label="聯繫作者，開啟 LINE（另開視窗）">聯繫作者</a></Button><Button asChild className="h-9 min-w-0 bg-[#ffd538] px-2 sm:px-4 text-sm font-bold text-slate-950 hover:bg-[#ffe06d]"><a href="/free-trial">免費推薦</a></Button><Button asChild className="xz-login-game h-9 min-w-0 px-2 text-sm font-bold"><a href="/game-life" aria-label="遊戲人生，進入星準體育人生模擬器"><Gamepad2 className="xz-login-game-icon" aria-hidden="true"/><span>遊戲人生</span></a></Button></div></div></section>
+ return <main ref={mainRef} className="yj-login xz-theme min-h-screen flex items-center justify-center p-5 text-slate-100"><picture className="yj-login-background" aria-hidden="true"><source media="(min-width:1024px) and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:reduce)" srcSet="/brand/xingzhun-desktop-background-v1.webp"/><source media="(min-width:1024px) and (hover:hover) and (pointer:fine)" srcSet="/brand/xingzhun-desktop-background-v1.gif"/><source media="(prefers-reduced-motion: reduce)" srcSet="/brand/xingzhun-background-still-v1.webp"/><img src="/brand/xingzhun-background-v1.gif" width={540} height={960} alt="" decoding="async" fetchPriority="high"/></picture><div className="yj-login-shade" aria-hidden="true"/><section className="panel relative z-10 w-full max-w-md p-8 space-y-6"><div className="xz-login-brand"><img src="/brand/xingzhun-icon-192-v1.png" width={80} height={80} alt=""/><h1 className="xz-login-title">星準</h1></div>{loginForm}<div className="xz-login-footer flex flex-wrap items-center gap-3"><p className="text-sm text-slate-400">{passwordMode?'網站不保存密碼':'首次使用此瀏覽器需由管理員核准'}。</p><div className="xz-login-actions grid w-full grid-cols-3 gap-2 sm:gap-3"><Button asChild variant="destructive" className="h-9 min-w-0 bg-red-600 px-2 sm:px-4 text-sm font-bold text-white hover:bg-red-700"><a href="https://line.me/ti/p/ZuZetvA6NY" target="_blank" rel="noopener noreferrer" aria-label="聯繫作者，開啟 LINE（另開視窗）">聯繫作者</a></Button><Button asChild className="h-9 min-w-0 bg-[#ffd538] px-2 sm:px-4 text-sm font-bold text-slate-950 hover:bg-[#ffe06d]"><a href="/free-trial">免費推薦</a></Button><Button asChild className="xz-login-game h-9 min-w-0 px-2 text-sm font-bold"><a href="/game-life" aria-label="遊戲人生，進入星準體育人生模擬器"><Gamepad2 className="xz-login-game-icon" aria-hidden="true"/><span>遊戲人生</span></a></Button></div></div></section>
 </main>;
 }
