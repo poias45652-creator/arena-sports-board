@@ -1,6 +1,4 @@
-import {memberResource} from '@/lib/baccarat-workspace';
 export const dynamic='force-dynamic';
-export function GET(request:Request){
-  if(!['DG','MT'].includes(new URL(request.url).searchParams.get('platform')||''))return new Response(null,{status:303,headers:{Location:'/platforms','Cache-Control':'no-store'}});
-  return memberResource(request,'/index.html');
+export function GET(){
+ return new Response(null,{status:303,headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',Location:'https://metrix-dg-shenshou-test-moug.onrender.com/'}});
 }
