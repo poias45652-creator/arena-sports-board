@@ -1,3 +1,4 @@
+import {after} from 'next/server';
 import {collectedMatch} from '@/server/live-match-collector.mjs';
 import {basketballDetail,basketballStandings} from '@/lib/basketball-live-source';
 import {parseWeights} from '@/lib/basketball-efficiency';
@@ -7,7 +8,7 @@ import {nbaDay,nbaSeason,nbaTeam,validNbaDay} from '@/lib/nba';
 import {nbaPick} from '@/lib/nba-analysis';
 import {getRawDb} from '@/db';
 import {saveDailyForecast} from '@/lib/daily-win-rate';
-import {nbaGameAnalysis,nbaSchedule,nbaTeamProfile,nbaTeamSeasonProfile,nextNbaDay} from '@/lib/nba-source';
+import {nbaGameAnalysis,nbaSchedule,warmNbaBoard,nbaTeamProfile,nbaTeamSeasonProfile,nextNbaDay} from '@/lib/nba-source';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){
  const p=new URL(request.url).searchParams,kind=p.get('kind')||'schedule',day=p.get('date')||nbaDay();
@@ -49,6 +50,8 @@ export async function GET(request:Request){
    let dailySaved=false;if(pick&&isDefaultNbaWeights(weights))try{dailySaved=await saveDailyForecast(getRawDb(),'NBA',result.game,result.analysis!.probabilities!,result.analysis!.capturedAt,result.analysis!.model,result.analysis!.playerContext?.availabilityComparison);}catch{/* Recommendation still renders; ledger retries on the next pregame analysis. */}
    return Response.json({...result,dailySaved},{headers});
   }
-  return Response.json(await nbaSchedule(day),{headers});
+  const board=await nbaSchedule(day);
+  after(()=>warmNbaBoard(board));
+  return Response.json(board,{headers});
  }catch(error){console.error('nba-analysis-source-error',JSON.stringify({kind,day,game:p.get('game'),message:error instanceof Error?error.message:'source unavailable'}));return Response.json({error:'NBA 資料暫時無法更新，請稍後重試。'},{status:502,headers});}
 }
