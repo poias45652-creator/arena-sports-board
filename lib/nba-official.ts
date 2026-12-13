@@ -155,6 +155,23 @@ export async function officialAnalysisTeam(id:string){
  const raw=await page(`team/${t[0]}/${t[1]}`),profile=parseOfficialTeam(raw,id);
  return {...profile,englishNames:[String(raw.props.pageProps.team.info.TEAM_CITY||''),String(raw.props.pageProps.team.info.TEAM_NAME||'')],news:raw.props.pageProps.team.fantasyNews||[],fetchedAt:new Date().toISOString()};
 }
+// A full game day exceeds the raw page cache. Keep only the evidence used in analysis,
+// with exactly the expiry of the two NBA pages it came from.
+type PlayerEvidencePage=Pick<Awaited<ReturnType<typeof officialAnalysisPlayer>>,'team'|'sourceUrl'|'news'>;
+const recentPlayers=new Map<number,{until:number;data:PlayerEvidencePage}>();
+export async function playerEvidencePage(id:number,deadline:number){
+ const hit=recentPlayers.get(id);
+ if(hit&&hit.until>Date.now())return hit.data;
+ const player=await officialAnalysisPlayer(id,deadline);
+ const data={team:player.team,sourceUrl:player.sourceUrl,news:player.news};
+ const until=Math.min(cache.get('players')?.until??0,cache.get(player.sourceUrl.replace('https://www.nba.com/',''))?.until??0);
+ if(until>Date.now()){
+  recentPlayers.delete(id);
+  if(recentPlayers.size>=600)recentPlayers.delete(recentPlayers.keys().next().value!);
+  recentPlayers.set(id,{data,until});
+ }
+ return data;
+}
 export async function officialAnalysisPlayer(id:number,deadline=Infinity){
  const index=await page('players',deadline),players=index?.props?.pageProps?.players;
  if(!Array.isArray(players))throw Error('NBA 球員索引錯誤');

@@ -1,8 +1,8 @@
 import {nbaPage} from './wnba-fetch';
-import {enrichNbaPlayerStrength} from './nba-player-strength-source';
+import {enrichNbaPlayerStrength,prepareNbaPlayers} from './nba-player-strength-source';
 import {efficiencyGameAnalysis} from './basketball-efficiency-source';
-import {analyzeEfficiency,DEFAULT_WEIGHTS,type Weights} from './basketball-efficiency';
-import {nbaDay,nbaHistory,nbaSeason,nbaTeam,parseNbaEvents,reconcileNbaGames,shiftNbaDay,validNbaDay,type NbaBoard} from './nba';
+import {analyzeEfficiency,weightKey,DEFAULT_WEIGHTS,type Weights} from './basketball-efficiency';
+import {nbaDay,nbaHistory,nbaSeason,nbaTeam,parseNbaEvents,reconcileNbaGames,shiftNbaDay,validNbaDay,nbaFixtureKey,type NbaGame,type NbaBoard} from './nba';
 import {nbaEligible} from './nba-analysis';
 const ROOT='https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const cache=new Map<string,{value:any;fetchedAt:string;expires:number}>(),pending=new Map<string,Promise<{value:any;fetchedAt:string;expires:number}>>();
@@ -53,15 +53,67 @@ async function history(teamIds:string[],season:number){
  const rows=await Promise.all(teamIds.flatMap(team=>[season,season-1].flatMap(year=>[2,3].map(phase=>teamSeason(team,year,phase)))));
  return {games:reconcileNbaGames(rows.flatMap(r=>r.games)),fetchedAt:rows.map(r=>r.fetchedAt).sort()[0]};
 }
+async function computeReport(game:NbaGame,weights:Weights){
+ // The two independent feeds run in parallel; neither projection skips validation.
+ const [team,players]=await Promise.all([
+  history([game.home.id,game.away.id],nbaSeason(nbaDay())).then(async data=>({
+   sourceFetchedAt:data.fetchedAt,base:await efficiencyGameAnalysis(game,data.games,'NBA',weights)
+  })),
+  prepareNbaPlayers(game)
+ ]);
+ const analysis=await enrichNbaPlayerStrength(game,team.base,players);
+ const day=nbaDay(game.start),id=game.id;
+ // Public fixture metadata only; no member identity, credentials or source session.
+ console.info('nba-analysis-result',JSON.stringify({day,id,status:analysis.status,reason:analysis.playerContext?.reason??null,playerContext:analysis.playerContext?.status??null,statsCapturedAt:analysis.playerContext?.statsCapturedAt??null,sourceFetchedAt:team.sourceFetchedAt,capturedAt:analysis.capturedAt}));
+ return {game,analysis,sourceFetchedAt:team.sourceFetchedAt};
+}
+
+type Report=Awaited<ReturnType<typeof computeReport>>;
+const reports=new Map<string,{report:Report;until:number}>();
+const running=new Map<string,Promise<Report>>();
+function reportFor(game:NbaGame,weights:Weights){
+ const key=nbaFixtureKey(game)+'|'+weightKey(weights);
+ const hit=reports.get(key);
+ if(hit&&Date.now()<hit.until)return Promise.resolve({...hit.report,game});
+ const shared=running.get(key);
+ if(shared)return shared;
+ const task=computeReport(game,weights).then(report=>{
+  const a=report.analysis,context=a.playerContext;
+  const until=Math.min(Date.parse(game.start),Date.parse(report.sourceFetchedAt)+300000,
+    Date.parse(a.capturedAt)+180000,context?.injuryFeed?.checkedAt?Date.parse(context.injuryFeed.checkedAt)+300000:Infinity);
+  if(a.status==='ready'&&context?.status!=='unavailable'&&context?.injuryFeed?.status!=='unavailable'&&until>Date.now()){
+   if(reports.size>=64)reports.delete(reports.keys().next().value!);
+   reports.set(key,{report,until});
+  }
+  return report;
+ }).finally(()=>running.delete(key));
+ running.set(key,task);
+ return task;
+}
 export async function nbaGameAnalysis(day:string,id:string,weights:Weights=DEFAULT_WEIGHTS){
  const schedule=await nbaSchedule(day),game=schedule.games.find(g=>g.id===id);if(!game)return null;
-
  if(!nbaEligible(game))return {game,analysis:analyzeEfficiency(game,[],[],'NBA',weights),sourceFetchedAt:schedule.fetchedAt};
- const data=await history([game.home.id,game.away.id],nbaSeason(nbaDay()));
- const analysis=await enrichNbaPlayerStrength(game,await efficiencyGameAnalysis(game,data.games,'NBA',weights));
- // Public fixture metadata only; no member identity, credentials or source session.
- console.info('nba-analysis-result',JSON.stringify({day,id,status:analysis.status,reason:analysis.playerContext?.reason??null,playerContext:analysis.playerContext?.status??null,statsCapturedAt:analysis.playerContext?.statsCapturedAt??null,sourceFetchedAt:data.fetchedAt,capturedAt:analysis.capturedAt}));
- return {game,analysis,sourceFetchedAt:data.fetchedAt};
+ return reportFor(game,weights);
+}
+
+let nextWarm=0,warming=false;
+export async function warmNbaBoard(board:NbaBoard){
+ const today=nbaDay(),tomorrow=shiftNbaDay(today,1);
+ if(warming||Date.now()<nextWarm||![today,tomorrow].includes(board.day))return;
+ warming=true;
+ nextWarm=Date.now()+150000;
+ try{
+  // One background game at a time, joining any foreground calculation.
+  for(const day of new Set([board.day,tomorrow])){
+   const games=day===board.day?board.games:(await nbaSchedule(day)).games;
+   for(const game of games){
+    if(!nbaEligible(game)||Date.now()>=nextWarm)continue;
+    if(running.size>=2)break;
+    await reportFor(game,DEFAULT_WEIGHTS).catch(()=>null);
+   }
+  }
+ }catch{/* The normal request path retries missing feeds. */}
+ finally{warming=false;}
 }
 export async function nbaTeamProfile(teamId:string){
  const team=nbaTeam(teamId);if(!team)throw Error('球隊不存在');

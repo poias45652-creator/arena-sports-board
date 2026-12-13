@@ -2,7 +2,7 @@
 import {useViewOnly} from './view-only-boundary';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,CalendarDays,RefreshCw} from 'lucide-react';
-import {NBA_TEAMS,nbaDay,nbaPhase,shiftNbaDay,validNbaDay,type NbaBoard as Board,type NbaGame} from '@/lib/nba';
+import {NBA_TEAMS,nbaFixtureKey,nbaDay,nbaPhase,shiftNbaDay,validNbaDay,type NbaBoard as Board,type NbaGame} from '@/lib/nba';
 import {DEFAULT_WEIGHTS,weightKey,type Weights} from '@/lib/basketball-efficiency';
 import {basketballWeightStorageKey,readNbaWeights,writeNbaWeights} from '@/lib/nba-model-weights';
 import NbaModelWeights from './nba-model-weights';
@@ -20,6 +20,8 @@ import './nba.css';
 import './sport-markets.css';
 import SportMarkets from './sport-markets';
 import {useSource} from './use-source';
+// Keep only public, validated game reports in memory across tab/date changes.
+const recentReports=new Map<string,{report:NbaReport;until:number}>();
 export default function NbaBoard({view,onViewChange,league='NBA'}:{league?:'NBA'|'WNBA';view:string;onViewChange:(view:string)=>void}){
  const viewOnly=useViewOnly();
  const odds=useSource<any>('member-odds',60000);
@@ -51,9 +53,28 @@ export default function NbaBoard({view,onViewChange,league='NBA'}:{league?:'NBA'
    try{
     const data:Board=await nbaRequest(base,controller.signal);if(controller.signal.aborted)return;
     setBoard(data);setError('');setLoading(false);
+    const reportKey=(game:NbaGame)=>key+':'+nbaFixtureKey(game)+':'+expectedWeights(game);
+    if(!forceAnalysis){
+     let restored=false;
+     for(const game of data.games){
+      if(known[game.id]||!nbaEligible(game))continue;
+      const hit=recentReports.get(reportKey(game));
+      if(hit&&hit.until>Date.now()&&readyNbaAnalysis(game,hit.report,Date.now(),false,expectedWeights(game))){
+       known[game.id]=hit.report;restored=true;
+      }
+     }
+     if(restored)setReports({...known});
+    }
     const todo=data.games.filter(g=>nbaEligible(g)&&!queued.has(g.id)&&basketballReportNeedsRefresh(g,known[g.id],Date.now(),forceAnalysis));
     todo.forEach(g=>queued.add(g.id));
-    async function worker(){while(todo.length&&!controller.signal.aborted){const g=todo.shift()!;if(document.hidden){queued.delete(g.id);continue;}try{const report=await nbaRequest(base+`&kind=analysis&game=${g.id}&weights=${gameWeights(g).join(',')}`,controller.signal);if(!controller.signal.aborted){known[g.id]=report;setReports({...known});}}catch(e){if(!controller.signal.aborted){known[g.id]={error:e instanceof Error?e.message:'分析暫時無法取得'};setReports({...known});}}finally{queued.delete(g.id);}}}
+    async function worker(){while(todo.length&&!controller.signal.aborted){const g=todo.shift()!;if(document.hidden){queued.delete(g.id);continue;}try{const report=await nbaRequest(base+`&kind=analysis&game=${g.id}&weights=${gameWeights(g).join(',')}`,controller.signal);if(!controller.signal.aborted){known[g.id]=report;
+      const cacheKey=reportKey(g);
+      recentReports.delete(cacheKey);
+      if(readyNbaAnalysis(g,report,Date.now(),false,expectedWeights(g))&&!basketballReportNeedsRefresh(g,report,Date.now())){
+       if(recentReports.size>=48)recentReports.delete(recentReports.keys().next().value!);
+       recentReports.set(cacheKey,{report,until:Date.now()+60000});
+      }
+      setReports({...known});}}catch(e){if(!controller.signal.aborted){recentReports.delete(reportKey(g));known[g.id]={error:e instanceof Error?e.message:'分析暫時無法取得'};setReports({...known});}}finally{queued.delete(g.id);}}}
     void Promise.all([worker(),worker()]);
    }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:`${league} 資料更新失敗`);}
    finally{busy=false;if(!controller.signal.aborted){setLoading(false);timer=setTimeout(()=>void update(),tab==='live'?10000:30000);}}
