@@ -72,8 +72,7 @@ export default function LoginScreen({mobileEntry=false}:{mobileEntry?:boolean}){
  if(d.source==='sports'){window.location.assign(memberDestination());return;}
  const landing=loginLandingPage(query,d);
  if(landing){window.location.assign(landing);return;}
- if(d.accessMode==='view_only'){window.location.assign(memberDestination());return;}
- const connected=await fetch('/api/hr9988',{method:'POST',signal:AbortSignal.timeout(55000)});const connection=await connected.json();if(connected.status===401||connection.code==='tz_auth_expired')throw new Error(connection.error||'授權未生效，請重新驗證');window.location.assign(memberDestination());}
+ window.location.assign(memberDestination());}
  async function submit(e:React.FormEvent){
   e.preventDefault();if(busy||submitLock.current)return;editedLogin.current=true;
   if(captchaPending)return;submitLock.current=true;
