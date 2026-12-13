@@ -4,19 +4,12 @@ export class MemberOddsError extends Error{
  constructor(message:string,public retryable=false,public code=''){super(message);}
 }
 export function memberOddsRecovery(code:string){
- if(['signin_required','binding_required','tz_auth_expired'].includes(code))return {summary:'玩法授權已到期',label:'重新登入並連接',action:'signin'} as const;
- if(['not_connected','source_auth_expired','binding_changed'].includes(code))return {summary:'玩法需要重新連接',label:'重新連接 SUPER',action:'connect'} as const;
- if(code==='super_in_use')return {summary:'SUPER 使用中',label:'重新取得玩法',action:'refresh'} as const;
- if(code==='connection_busy')return {summary:'玩法正在更新',label:'重新取得玩法',action:'refresh'} as const;
- if(code==='game_url_required')return {summary:'請先設定 SUPER 賽事網址',label:'重新取得玩法',action:'refresh'} as const;
- return {summary:'玩法資料載入失敗',label:'重新取得玩法',action:'refresh'} as const;
+ if(code==='signin_required')return {summary:'請先登入',label:'重新登入',action:'signin'} as const;
+ return {summary:'載入失敗',label:'重新取得玩法',action:'refresh'} as const;
 }
-// A user gesture chooses this action. Polling remains read-only and can never
-// replace a session being used in the separate SUPER workspace.
 export function recoverMemberOdds(code:string){
- const recovery=memberOddsRecovery(code);
- if(recovery.action==='signin'){window.location.assign('/login?reason=renew');return;}
- window.dispatchEvent(new Event(recovery.action==='connect'?'arena-connect-odds':'arena-odds-change'));
+ if(memberOddsRecovery(code).action==='signin'){window.location.assign('/login');return;}
+ window.dispatchEvent(new Event('arena-odds-change'));
 }
 export function memberOddsRequestError(error:unknown):MemberOddsError{
  if(error instanceof MemberOddsError)return error;
@@ -77,6 +70,6 @@ export const readMemberOdds=createMemberOddsReader();
 export function scopeMemberOdds(data:any,league:string|null){
  if(!league)return data;
  if(!['CPBL','NPB','KBO'].includes(league))throw new Error('不支援的聯盟');
- if(!Array.isArray(data.internationalGames))throw new Error('目前連線只回傳美棒盤口，請使用網站上方「立即更新」重新連接個人 SUPER。');
+ if(!Array.isArray(data.internationalGames))throw new Error('載入失敗');
  return {...data,games:data.internationalGames.filter((g:any)=>g.league===league),internationalGames:undefined,league};
 }
