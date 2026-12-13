@@ -14,6 +14,7 @@ import PlayerLink from './player-link';
 import Standings from './standings';
 import TeamsDirectory from './teams-directory';
 import LiveScoreboard from './live-scoreboard';
+import {readMemberOdds} from '@/lib/member-odds-client';
 import SessionAccount from './session-account';
 import AdminEntry from './admin-entry';
 import {useLeagueLive} from './use-league-live';
@@ -73,20 +74,16 @@ export default function Home(){
 
 
   async function updateAll(){
-    if(updateLock.current)return;updateLock.current=true;setUpdatingAll(true);setUpdateNotice('正在更新資料並連接 SUPER…');
-    window.dispatchEvent(new Event('arena-refresh-all'));
-    const stats=(league==='MLB'||league==='NPB')?Promise.allSettled([refresh(),refreshScores()]):Promise.resolve([]);
-    try{const r=await fetch('/api/hr9988',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(75000)});const d=await r.json();
-      if(r.status===401||['tz_auth_expired','binding_required','signin_required'].includes(d.code)){window.location.assign('/login?reason=tz-expired');return;}
-      setUpdateNotice(r.ok?'已重新連接 SUPER；各頁資料更新中。':d.error||'SUPER 連線失敗，其他資料仍會更新。');
-    }catch{setUpdateNotice('SUPER 連線逾時或失敗，請再按立即更新重試。');}
-    finally{window.dispatchEvent(new Event('arena-odds-change'));await stats;setUpdatingAll(false);updateLock.current=false;}
+    if(updateLock.current)return;
+    updateLock.current=true;setUpdatingAll(true);setUpdateNotice('正在更新資料…');
+    try{
+      // League panels share this in-flight read. Refresh never starts a provider session.
+      const odds=readMemberOdds();
+      window.dispatchEvent(new Event('arena-refresh-all'));
+      const [result]=await Promise.allSettled([odds,...(league==='MLB'||league==='NPB'?[refresh(),refreshScores()]:[])]);
+      setUpdateNotice(result.status==='fulfilled'?'':'載入失敗');
+    }finally{setUpdatingAll(false);updateLock.current=false;}
   }
-  useEffect(()=>{
-    const connect=()=>void updateAll();
-    window.addEventListener('arena-connect-odds',connect);
-    return()=>window.removeEventListener('arena-connect-odds',connect);
-  },[updateAll]);
 
   const filteredGames=liveGames.filter(g=>scoreFilter==='all'||scoreFilter==='live'&&g.live||scoreFilter==='final'&&g.final||scoreFilter==='upcoming'&&!g.live&&!g.final);
   const basketball=BASKETBALL_LEAGUES.find(item=>item.code===league);
