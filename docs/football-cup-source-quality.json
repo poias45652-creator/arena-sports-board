@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-17T01:28:31.383008+00:00",
+  "asOf": "2026-12-17T23:42:19.364714+00:00",
   "sourceCount": 2599,
   "rejected": [
     {
@@ -67,7 +67,15 @@
       "reason": "club_venue_not_verified"
     },
     {
+      "id": "fotmob:6106405",
+      "reason": "club_venue_not_verified"
+    },
+    {
       "id": "fotmob:6106422",
+      "reason": "club_venue_not_verified"
+    },
+    {
+      "id": "fotmob:6106408",
       "reason": "club_venue_not_verified"
     },
     {
@@ -76,6 +84,10 @@
     },
     {
       "id": "fotmob:6106336",
+      "reason": "club_venue_not_verified"
+    },
+    {
+      "id": "fotmob:6106407",
       "reason": "club_venue_not_verified"
     },
     {
@@ -904,7 +916,7 @@
     }
   ],
   "rejectedReasons": {
-    "club_venue_not_verified": 17,
+    "club_venue_not_verified": 20,
     "date_status_or_score_conflict": 11,
     "away_country_host_requires_reverse_advantage": 17,
     "country_missing_or_ambiguous": 24,
