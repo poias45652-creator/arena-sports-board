@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-17T05:48:29.648038+00:00",
+  "generatedAt": "2026-12-17T12:58:10.566663+00:00",
   "usage": "display_only",
   "coverage": {
     "missingRecentNbaSamples": 14,
@@ -14,8 +14,8 @@
       "nbaId": "1627732",
       "sourceId": "3907387",
       "name": "Ben Simmons",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -28,11 +28,11 @@
           "rebounds": 4.7,
           "assists": 5.6,
           "minutes": 22,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3907387?region=us&lang=en",
-              "sha256": "506812058050799b054fdfa47b7f2562296558f4790c1d25f57b486e5e6affb1"
+              "sha256": "4ab97f6ee26b6da5546f9ff2621035de647365e444dc1c5b8ec22efb30e3149b"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3907387/stats?region=us&lang=en",
@@ -50,11 +50,11 @@
           "rebounds": 7.9,
           "assists": 5.7,
           "minutes": 23.9,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3907387?region=us&lang=en",
-              "sha256": "506812058050799b054fdfa47b7f2562296558f4790c1d25f57b486e5e6affb1"
+              "sha256": "4ab97f6ee26b6da5546f9ff2621035de647365e444dc1c5b8ec22efb30e3149b"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3907387/stats?region=us&lang=en",
@@ -66,7 +66,7 @@
       "sourceErrors": [
         {
           "league": "NBA G League 發展聯盟",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         }
       ]
@@ -75,8 +75,8 @@
       "nbaId": "1631215",
       "sourceId": "4997530",
       "name": "Khalifa Diop",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -89,11 +89,11 @@
           "rebounds": 4.9,
           "assists": 0.4,
           "minutes": 18.4,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1631215",
-              "sha256": "05423d500c1b9217879a2177abb425fbc8885c7f32c5d266e0237f3a7a47b1d8"
+              "sha256": "869f992433da37f67ac91cd6c811889dc58888f57c2e83906e371efdcfeb4c96"
             }
           ]
         }
@@ -104,8 +104,8 @@
       "nbaId": "1641751",
       "sourceId": "4433599",
       "name": "Arthur Kaluma",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -118,11 +118,11 @@
           "rebounds": 5.6,
           "assists": 2.5,
           "minutes": 32.4,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1641751",
-              "sha256": "a2d1bdc7eb824f35b5d40b4407b237d4d53a49ca5f9761ca47163c00c4f46aef"
+              "sha256": "34028ec3fa4f9ccbc1b77df37cf573226059747ab3e4ee9d52bf86fdd3583e30"
             }
           ]
         },
@@ -136,11 +136,11 @@
           "rebounds": 4.9,
           "assists": 1.6,
           "minutes": 26.4,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1641751",
-              "sha256": "a2d1bdc7eb824f35b5d40b4407b237d4d53a49ca5f9761ca47163c00c4f46aef"
+              "sha256": "34028ec3fa4f9ccbc1b77df37cf573226059747ab3e4ee9d52bf86fdd3583e30"
             }
           ]
         },
@@ -154,11 +154,11 @@
           "rebounds": 2,
           "assists": 0.4,
           "minutes": 10.2,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1641751",
-              "sha256": "a2d1bdc7eb824f35b5d40b4407b237d4d53a49ca5f9761ca47163c00c4f46aef"
+              "sha256": "34028ec3fa4f9ccbc1b77df37cf573226059747ab3e4ee9d52bf86fdd3583e30"
             }
           ]
         },
@@ -172,11 +172,11 @@
           "rebounds": 5.3,
           "assists": 1,
           "minutes": 32.3,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1641751",
-              "sha256": "a2d1bdc7eb824f35b5d40b4407b237d4d53a49ca5f9761ca47163c00c4f46aef"
+              "sha256": "34028ec3fa4f9ccbc1b77df37cf573226059747ab3e4ee9d52bf86fdd3583e30"
             }
           ]
         },
@@ -190,11 +190,11 @@
           "rebounds": 7.5,
           "assists": 1.8,
           "minutes": 29.3,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4433599?region=us&lang=en",
-              "sha256": "8660c99fd9f2650de9008ffbd674be8730af5a0b29cd25ed4f23d4030c2409df"
+              "sha256": "2b5b28ed6c237da56fb25cebc0d91f9026362d5cc8414eebe108befcb281244c"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4433599/stats?region=us&lang=en",
@@ -212,11 +212,11 @@
           "rebounds": 7,
           "assists": 2,
           "minutes": 34.5,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4433599?region=us&lang=en",
-              "sha256": "8660c99fd9f2650de9008ffbd674be8730af5a0b29cd25ed4f23d4030c2409df"
+              "sha256": "2b5b28ed6c237da56fb25cebc0d91f9026362d5cc8414eebe108befcb281244c"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4433599/stats?region=us&lang=en",
@@ -231,8 +231,8 @@
       "nbaId": "1641844",
       "sourceId": "5148538",
       "name": "Tarik Biberovic",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -245,11 +245,11 @@
           "rebounds": 3.1,
           "assists": 1.3,
           "minutes": 23.9,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://www.nba.com/mavs/news/mavericks-acquire-santi-aldama-tarik-biberovic-and-marcus-sasser",
-              "sha256": "25902d9756e8b3e95e4f49c007407d1e76bcdf823713edcc999233d313c4fffb"
+              "sha256": "fa0af390ca041cee37634ef6bb768d8514e02d2936ecf208b8ba4780a8e563e0"
             }
           ]
         }
@@ -257,7 +257,7 @@
       "sourceErrors": [
         {
           "league": "NBA G League 發展聯盟",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         }
       ]
@@ -266,8 +266,8 @@
       "nbaId": "1642369",
       "sourceId": "5176517",
       "name": "Michael Ajayi",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -280,11 +280,11 @@
           "rebounds": 9.1,
           "assists": 2.8,
           "minutes": 29.9,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1642369",
-              "sha256": "7345be69a35abb7f6b161b233251430c8daa2c1949ea11fbf36f3acb6ea1090c"
+              "sha256": "c761b15f0327dc78dc90990203f81a5e4c584f0f70707c32aa8cd2af6ebc0509"
             }
           ]
         },
@@ -298,11 +298,11 @@
           "rebounds": 11.1,
           "assists": 3.2,
           "minutes": 33.6,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5176517?region=us&lang=en",
-              "sha256": "78cb6aaa4deb43f65ae31d578105c0c8dff5e334510ea1ffd9b88b98f863cfe6"
+              "sha256": "96892a28a7f86b9eadb6c904049c77269a1adb013ea55116dc213d3f8f8d2e39"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5176517/stats?region=us&lang=en",
@@ -320,11 +320,11 @@
           "rebounds": 5.4,
           "assists": 0.8,
           "minutes": 18.9,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5176517?region=us&lang=en",
-              "sha256": "78cb6aaa4deb43f65ae31d578105c0c8dff5e334510ea1ffd9b88b98f863cfe6"
+              "sha256": "96892a28a7f86b9eadb6c904049c77269a1adb013ea55116dc213d3f8f8d2e39"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5176517/stats?region=us&lang=en",
@@ -339,8 +339,8 @@
       "nbaId": "1642391",
       "sourceId": "5037878",
       "name": "Ugonna Onyenso",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -353,11 +353,11 @@
           "rebounds": 6.6,
           "assists": 0.7,
           "minutes": 23,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1642391",
-              "sha256": "b153086a5bbee390f797145b097da1f0c19d0a71c21fb27b43f5cca7c6e8a203"
+              "sha256": "d3a3c6f0301e8308c0f38bfb0a110d210d1e033ec1b9d6cb219ea00ea216b813"
             }
           ]
         },
@@ -371,11 +371,11 @@
           "rebounds": 4.9,
           "assists": 0.6,
           "minutes": 18.6,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5037878?region=us&lang=en",
-              "sha256": "9de75c1eeece2f0dc5e200cd677baf7ba16f24b0151c5d169c689fb3faf37e90"
+              "sha256": "33b5a6fb0b5dbe335930340d2d233f8ecffd2ac638177c625a97e8fc574b74bd"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5037878/stats?region=us&lang=en",
@@ -393,11 +393,11 @@
           "rebounds": 2.4,
           "assists": 0.1,
           "minutes": 11.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5037878?region=us&lang=en",
-              "sha256": "9de75c1eeece2f0dc5e200cd677baf7ba16f24b0151c5d169c689fb3faf37e90"
+              "sha256": "33b5a6fb0b5dbe335930340d2d233f8ecffd2ac638177c625a97e8fc574b74bd"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5037878/stats?region=us&lang=en",
@@ -412,8 +412,8 @@
       "nbaId": "1642578",
       "sourceId": "5106708",
       "name": "John Ukomadu",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -426,11 +426,11 @@
           "rebounds": 7,
           "assists": 1.9,
           "minutes": 33.7,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1642578",
-              "sha256": "792ff1694c6070c4c1d5ce1c18b7bb31d25fe353fbf0459138af771ee1025dc2"
+              "sha256": "2917c1bea1249101dc27231727d030b8495bf4bcb23d441d14b20746aa475bd0"
             }
           ]
         },
@@ -444,11 +444,11 @@
           "rebounds": 4.2,
           "assists": 1.2,
           "minutes": 24,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1642578",
-              "sha256": "792ff1694c6070c4c1d5ce1c18b7bb31d25fe353fbf0459138af771ee1025dc2"
+              "sha256": "2917c1bea1249101dc27231727d030b8495bf4bcb23d441d14b20746aa475bd0"
             }
           ]
         },
@@ -462,11 +462,11 @@
           "rebounds": 3.8,
           "assists": 1.1,
           "minutes": 27.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1642578",
-              "sha256": "792ff1694c6070c4c1d5ce1c18b7bb31d25fe353fbf0459138af771ee1025dc2"
+              "sha256": "2917c1bea1249101dc27231727d030b8495bf4bcb23d441d14b20746aa475bd0"
             }
           ]
         },
@@ -480,11 +480,11 @@
           "rebounds": 3.5,
           "assists": 1,
           "minutes": 20,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1642578",
-              "sha256": "792ff1694c6070c4c1d5ce1c18b7bb31d25fe353fbf0459138af771ee1025dc2"
+              "sha256": "2917c1bea1249101dc27231727d030b8495bf4bcb23d441d14b20746aa475bd0"
             }
           ]
         },
@@ -498,11 +498,11 @@
           "rebounds": 3.5,
           "assists": 0.8,
           "minutes": 23.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1642578",
-              "sha256": "792ff1694c6070c4c1d5ce1c18b7bb31d25fe353fbf0459138af771ee1025dc2"
+              "sha256": "2917c1bea1249101dc27231727d030b8495bf4bcb23d441d14b20746aa475bd0"
             }
           ]
         },
@@ -516,11 +516,11 @@
           "rebounds": 4.4,
           "assists": 0.4,
           "minutes": 14.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106708?region=us&lang=en",
-              "sha256": "d225f42f7d18ce9ccc119060e64251eb4ea5bff23e093e2a19847e2bc4f92378"
+              "sha256": "17beacdef0b711cf584b8050c531a65e2797de7ad4e69f4b2c414382608aefa8"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106708/stats?region=us&lang=en",
@@ -538,11 +538,11 @@
           "rebounds": 3.5,
           "assists": 0.4,
           "minutes": 11.9,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106708?region=us&lang=en",
-              "sha256": "d225f42f7d18ce9ccc119060e64251eb4ea5bff23e093e2a19847e2bc4f92378"
+              "sha256": "17beacdef0b711cf584b8050c531a65e2797de7ad4e69f4b2c414382608aefa8"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106708/stats?region=us&lang=en",
@@ -557,8 +557,8 @@
       "nbaId": "1642850",
       "sourceId": "5061603",
       "name": "Thomas Sorber",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -571,11 +571,11 @@
           "rebounds": 8.5,
           "assists": 2.4,
           "minutes": 31.3,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5061603?region=us&lang=en",
-              "sha256": "6e062cfeca995293213e369f717906a0815e828173df2506e113af6696a1fe4c"
+              "sha256": "e94324fd12db6aeeb7b79a811a22eb40f0030e95a0997acff26a74527c60cb20"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5061603/stats?region=us&lang=en",
@@ -587,7 +587,7 @@
       "sourceErrors": [
         {
           "league": "NBA G League 發展聯盟",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         }
       ]
@@ -596,8 +596,8 @@
       "nbaId": "1642927",
       "sourceId": "4432586",
       "name": "Nate Bittle",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -610,11 +610,11 @@
           "rebounds": 7.5,
           "assists": 0.8,
           "minutes": 25.8,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1642927",
-              "sha256": "2081ad9c4eaffae1083219fe0cdcb090ae887b48e948bc0ada0cc41183fd8c56"
+              "sha256": "bc028a4c4344d61ea5e18851b8b826dd27782b865bdc095f042f159807d95826"
             }
           ]
         },
@@ -628,11 +628,11 @@
           "rebounds": 6.9,
           "assists": 2.6,
           "minutes": 31.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4432586?region=us&lang=en",
-              "sha256": "fee5efd728ec988b488c3e25402b243a14eadfa4d9911c9263d1eeb605c087c0"
+              "sha256": "55b81e6e22fdf24a082706d96d4139723dd2f03a9eb3a3706a968d50da4708cf"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4432586/stats?region=us&lang=en",
@@ -650,11 +650,11 @@
           "rebounds": 7.6,
           "assists": 1.9,
           "minutes": 27.7,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4432586?region=us&lang=en",
-              "sha256": "fee5efd728ec988b488c3e25402b243a14eadfa4d9911c9263d1eeb605c087c0"
+              "sha256": "55b81e6e22fdf24a082706d96d4139723dd2f03a9eb3a3706a968d50da4708cf"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4432586/stats?region=us&lang=en",
@@ -669,8 +669,8 @@
       "nbaId": "1643113",
       "sourceId": "4702099",
       "name": "Zack Austin",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -683,11 +683,11 @@
           "rebounds": 5.6,
           "assists": 1.5,
           "minutes": 33.5,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1643113",
-              "sha256": "1bf91ff0f52b8451dd7613a399b0bcbbf171a123224993567b20adde15b10d4e"
+              "sha256": "b2937e3f505824bbba6055cf573c3b510be9e5b9667d28be305d64a03c9e9d0b"
             }
           ]
         },
@@ -701,11 +701,11 @@
           "rebounds": 3.1,
           "assists": 0.9,
           "minutes": 24.4,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1643113",
-              "sha256": "1bf91ff0f52b8451dd7613a399b0bcbbf171a123224993567b20adde15b10d4e"
+              "sha256": "b2937e3f505824bbba6055cf573c3b510be9e5b9667d28be305d64a03c9e9d0b"
             }
           ]
         },
@@ -719,11 +719,11 @@
           "rebounds": 5.5,
           "assists": 2.2,
           "minutes": 34.5,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1643113",
-              "sha256": "1bf91ff0f52b8451dd7613a399b0bcbbf171a123224993567b20adde15b10d4e"
+              "sha256": "b2937e3f505824bbba6055cf573c3b510be9e5b9667d28be305d64a03c9e9d0b"
             }
           ]
         },
@@ -737,11 +737,11 @@
           "rebounds": 4.7,
           "assists": 0.7,
           "minutes": 32.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4702099?region=us&lang=en",
-              "sha256": "8684443b4c023a42109bda3f5f7720467f0b663979eed15321d619e959ed29f1"
+              "sha256": "226d0792495f59458600a1723657e2e5d6496ad8ba2cc5362f9d953be6c02b9c"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4702099/stats?region=us&lang=en",
@@ -759,11 +759,11 @@
           "rebounds": 4.2,
           "assists": 0.9,
           "minutes": 22.7,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4702099?region=us&lang=en",
-              "sha256": "8684443b4c023a42109bda3f5f7720467f0b663979eed15321d619e959ed29f1"
+              "sha256": "226d0792495f59458600a1723657e2e5d6496ad8ba2cc5362f9d953be6c02b9c"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4702099/stats?region=us&lang=en",
@@ -778,8 +778,8 @@
       "nbaId": "1643519",
       "sourceId": "5101845",
       "name": "Jayden Quaintance",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -792,11 +792,11 @@
           "rebounds": 5,
           "assists": 0.5,
           "minutes": 16.5,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5101845?region=us&lang=en",
-              "sha256": "cbf2d74451f3f9200724ee1afe90291776230ada1869c01cce1d3d5d76da3b32"
+              "sha256": "d1057a215dcbeb2af14bd5624294110dc2b42b8d1a0880889d66559fe5eda2a5"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5101845/stats?region=us&lang=en",
@@ -814,11 +814,11 @@
           "rebounds": 7.9,
           "assists": 1.5,
           "minutes": 29.7,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5101845?region=us&lang=en",
-              "sha256": "cbf2d74451f3f9200724ee1afe90291776230ada1869c01cce1d3d5d76da3b32"
+              "sha256": "d1057a215dcbeb2af14bd5624294110dc2b42b8d1a0880889d66559fe5eda2a5"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5101845/stats?region=us&lang=en",
@@ -830,7 +830,7 @@
       "sourceErrors": [
         {
           "league": "NBA G League 發展聯盟",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         }
       ]
@@ -839,8 +839,8 @@
       "nbaId": "1643539",
       "sourceId": "5105571",
       "name": "Henri Veesaar",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -853,11 +853,11 @@
           "rebounds": 8.7,
           "assists": 2.1,
           "minutes": 31.5,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105571?region=us&lang=en",
-              "sha256": "53ba1e30413318bef4480587e84a9ec2c99bbd13a8195449d6def53dd5d4fa38"
+              "sha256": "01df7838c06ee49169f4c7545990f150a34b01f7ec1e47a96ef4f0790f99af46"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105571/stats?region=us&lang=en",
@@ -875,11 +875,11 @@
           "rebounds": 5,
           "assists": 1.3,
           "minutes": 20.8,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105571?region=us&lang=en",
-              "sha256": "53ba1e30413318bef4480587e84a9ec2c99bbd13a8195449d6def53dd5d4fa38"
+              "sha256": "01df7838c06ee49169f4c7545990f150a34b01f7ec1e47a96ef4f0790f99af46"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105571/stats?region=us&lang=en",
@@ -891,7 +891,7 @@
       "sourceErrors": [
         {
           "league": "NBA G League 發展聯盟",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         }
       ]
@@ -900,8 +900,8 @@
       "nbaId": "1643548",
       "sourceId": "5105626",
       "name": "Tyler Bilodeau",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -914,11 +914,11 @@
           "rebounds": 6.2,
           "assists": 1.7,
           "minutes": 26.2,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1643548",
-              "sha256": "39bb1555f217129c612abe6b505d3afeb8fa575c1116173981545417b294614a"
+              "sha256": "a15cb560a60e1b45fe11e957d485a27713d2fcc1a5968b3785a1db2edac474ed"
             }
           ]
         },
@@ -932,11 +932,11 @@
           "rebounds": 5.6,
           "assists": 1.1,
           "minutes": 30.2,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105626?region=us&lang=en",
-              "sha256": "51b668f71566876d779c66beb9290a11cb282e97cde3a9e7788ae4eec5f96c27"
+              "sha256": "152072cdf1f7df0251f1d09a14d478251a0fa1b0295ed79181a9ba74b95d970f"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105626/stats?region=us&lang=en",
@@ -954,11 +954,11 @@
           "rebounds": 4.6,
           "assists": 1.5,
           "minutes": 26.4,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105626?region=us&lang=en",
-              "sha256": "51b668f71566876d779c66beb9290a11cb282e97cde3a9e7788ae4eec5f96c27"
+              "sha256": "152072cdf1f7df0251f1d09a14d478251a0fa1b0295ed79181a9ba74b95d970f"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105626/stats?region=us&lang=en",
@@ -973,8 +973,8 @@
       "nbaId": "1643563",
       "sourceId": "5105462",
       "name": "Richie Saunders",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -987,11 +987,11 @@
           "rebounds": 5.8,
           "assists": 2.1,
           "minutes": 31.4,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105462?region=us&lang=en",
-              "sha256": "b8d65bd0353ad1bc24bbde1f97850c9832de78858d5b45459aa5609132a5d996"
+              "sha256": "8c46bff3bb1acacc5d716e8c774e735aab108df0ffb6fe2e60cb841cb6839a02"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105462/stats?region=us&lang=en",
@@ -1009,11 +1009,11 @@
           "rebounds": 4.5,
           "assists": 1.6,
           "minutes": 29.4,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105462?region=us&lang=en",
-              "sha256": "b8d65bd0353ad1bc24bbde1f97850c9832de78858d5b45459aa5609132a5d996"
+              "sha256": "8c46bff3bb1acacc5d716e8c774e735aab108df0ffb6fe2e60cb841cb6839a02"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5105462/stats?region=us&lang=en",
@@ -1025,7 +1025,7 @@
       "sourceErrors": [
         {
           "league": "NBA G League 發展聯盟",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         }
       ]
@@ -1034,8 +1034,8 @@
       "nbaId": "1643572",
       "sourceId": "4684443",
       "name": "Rafael Castro",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -1048,11 +1048,11 @@
           "rebounds": 10.2,
           "assists": 1.5,
           "minutes": 27.2,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1643572",
-              "sha256": "e2ba08f22bcc3e340cbed0c23cf3538cb66108233525b488d711a62706fa781c"
+              "sha256": "fe6eb9c6f34a69716b7c54b420cff268a5f9adc57f430ec893dcd6acd69f9c4e"
             }
           ]
         },
@@ -1066,11 +1066,11 @@
           "rebounds": 9.1,
           "assists": 1.7,
           "minutes": 27.3,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684443?region=us&lang=en",
-              "sha256": "97c48575e4236533f8c106802f8f5d575d942b7cdf26bfa22d8323b735be7874"
+              "sha256": "a3021b511e7d1daa5f3ae495c37643153b19c449d1f68f373daf47c3bc9c7e94"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684443/stats?region=us&lang=en",
@@ -1088,11 +1088,11 @@
           "rebounds": 8.9,
           "assists": 1.8,
           "minutes": 29.5,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684443?region=us&lang=en",
-              "sha256": "97c48575e4236533f8c106802f8f5d575d942b7cdf26bfa22d8323b735be7874"
+              "sha256": "a3021b511e7d1daa5f3ae495c37643153b19c449d1f68f373daf47c3bc9c7e94"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684443/stats?region=us&lang=en",
@@ -1107,8 +1107,8 @@
       "nbaId": "1643573",
       "sourceId": "4684269",
       "name": "Kylan Boswell",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -1121,11 +1121,11 @@
           "rebounds": 3,
           "assists": 6,
           "minutes": 27.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1643573",
-              "sha256": "98bc91b00a1ec15a5ab06804045f271e4119c89c6f06c32522ab33f5002fb2ff"
+              "sha256": "0038a06b2089c46ace5b8becb7ea330ccb8653a20a24edd013e7e6ac5f462712"
             }
           ]
         },
@@ -1139,11 +1139,11 @@
           "rebounds": 4,
           "assists": 3,
           "minutes": 30.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684269?region=us&lang=en",
-              "sha256": "9248f0501b720de99aa0be0e6f6c092e64cb4d5c630837b39460433621dff246"
+              "sha256": "d6b00a72eedf2c3afe4af9db857b48dc66df9e10a9b1cff93eee67c7b0b20e51"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684269/stats?region=us&lang=en",
@@ -1161,11 +1161,11 @@
           "rebounds": 4.8,
           "assists": 3.4,
           "minutes": 31,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684269?region=us&lang=en",
-              "sha256": "9248f0501b720de99aa0be0e6f6c092e64cb4d5c630837b39460433621dff246"
+              "sha256": "d6b00a72eedf2c3afe4af9db857b48dc66df9e10a9b1cff93eee67c7b0b20e51"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4684269/stats?region=us&lang=en",
@@ -1180,8 +1180,8 @@
       "nbaId": "1643593",
       "sourceId": "5107251",
       "name": "Izaiyah Nelson",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -1194,11 +1194,11 @@
           "rebounds": 9.6,
           "assists": 1.2,
           "minutes": 27.3,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5107251?region=us&lang=en",
-              "sha256": "3602de202de042362b183c285257b3a0c1e7ab977478e0c18eb2d170c92f1d02"
+              "sha256": "efcd842139b671e5b77a0807c8e25c2449f34f8dc45c3d07aaf526ce01f26faf"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5107251/stats?region=us&lang=en",
@@ -1216,11 +1216,11 @@
           "rebounds": 8.9,
           "assists": 0.6,
           "minutes": 24.1,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5107251?region=us&lang=en",
-              "sha256": "3602de202de042362b183c285257b3a0c1e7ab977478e0c18eb2d170c92f1d02"
+              "sha256": "efcd842139b671e5b77a0807c8e25c2449f34f8dc45c3d07aaf526ce01f26faf"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5107251/stats?region=us&lang=en",
@@ -1232,7 +1232,7 @@
       "sourceErrors": [
         {
           "league": "NBA G League 發展聯盟",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         }
       ]
@@ -1241,8 +1241,8 @@
       "nbaId": "1643595",
       "sourceId": "4683860",
       "name": "Quadir Copeland",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -1255,11 +1255,11 @@
           "rebounds": 5,
           "assists": 6.1,
           "minutes": 32.9,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1643595",
-              "sha256": "c807dda597d923d37bebfe05cb87cadc78c304acc9677199f832e45bfe9a188c"
+              "sha256": "d48b85a330b202f11fc0bde9dce3c2ea1303a4454a4f6463bfa32e3f874f0da0"
             }
           ]
         },
@@ -1273,11 +1273,11 @@
           "rebounds": 3.6,
           "assists": 6.5,
           "minutes": 28.8,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4683860?region=us&lang=en",
-              "sha256": "a4bb8996e1927f1e574de312aba3e5ccdbd809a803e082d38181f1899b669e06"
+              "sha256": "c2977f63b4ce3a7ac29e4035f88108c93fac806614cb1efd56ed94ce91f0aa11"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4683860/stats?region=us&lang=en",
@@ -1295,11 +1295,11 @@
           "rebounds": 3.3,
           "assists": 4.5,
           "minutes": 21.9,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4683860?region=us&lang=en",
-              "sha256": "a4bb8996e1927f1e574de312aba3e5ccdbd809a803e082d38181f1899b669e06"
+              "sha256": "c2977f63b4ce3a7ac29e4035f88108c93fac806614cb1efd56ed94ce91f0aa11"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/4683860/stats?region=us&lang=en",
@@ -1314,8 +1314,8 @@
       "nbaId": "1643640",
       "sourceId": "5106261",
       "name": "Ernest Udeh Jr.",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [
         {
@@ -1328,11 +1328,11 @@
           "rebounds": 6.4,
           "assists": 0.6,
           "minutes": 22,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://gleague.nba.com/player/1643640",
-              "sha256": "f8315e67ec581d57dc94fe8e5e4071984978e653175c6928dfc5d7429506f6c4"
+              "sha256": "8934b32aa3814cd3faa8b43d1996ba06f39236408464a5790b4f7a3cdcba5b41"
             }
           ]
         },
@@ -1346,11 +1346,11 @@
           "rebounds": 9.2,
           "assists": 0.5,
           "minutes": 28.2,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106261?region=us&lang=en",
-              "sha256": "11d7cc35d134baa7f4dffcd3f0b8c249a51a9f9ba31edf89db594b6dd6892a8e"
+              "sha256": "44c9f12ba42b9c02a17b67c1c41d861d5719459e9019381cd249af300675f7ed"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106261/stats?region=us&lang=en",
@@ -1368,11 +1368,11 @@
           "rebounds": 7.5,
           "assists": 1.2,
           "minutes": 26.6,
-          "verifiedAt": "2026-12-17T05:48:29.648038+00:00",
+          "verifiedAt": "2026-12-17T12:58:10.566663+00:00",
           "sources": [
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106261?region=us&lang=en",
-              "sha256": "11d7cc35d134baa7f4dffcd3f0b8c249a51a9f9ba31edf89db594b6dd6892a8e"
+              "sha256": "44c9f12ba42b9c02a17b67c1c41d861d5719459e9019381cd249af300675f7ed"
             },
             {
               "url": "https://site.web.api.espn.com/apis/common/v3/sports/basketball/mens-college-basketball/athletes/5106261/stats?region=us&lang=en",
@@ -1387,19 +1387,19 @@
       "nbaId": "203078",
       "sourceId": "6580",
       "name": "Bradley Beal",
-      "identityVerifiedAt": "2026-12-17T05:48:18.925244+00:00",
-      "lastCheckedAt": "2026-12-17T05:48:29.648038+00:00",
+      "identityVerifiedAt": "2026-12-17T12:57:58.748196+00:00",
+      "lastCheckedAt": "2026-12-17T12:58:10.566663+00:00",
       "usage": "display_only",
       "seasons": [],
       "sourceErrors": [
         {
           "league": "NBA G League 發展聯盟",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         },
         {
           "league": "NCAA 大學籃球",
-          "checkedAt": "2026-12-17T05:48:29.648038+00:00",
+          "checkedAt": "2026-12-17T12:58:10.566663+00:00",
           "reason": "KeyError"
         }
       ]
