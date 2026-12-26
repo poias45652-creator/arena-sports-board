@@ -150,3 +150,13 @@ test('expired markets provide read-only recovery and keep quotes blocked during 
  const html=render(s,{sourceLoading:true});assert.match(html,/更新中/);assert.match(html,/<button[^>]*disabled/);
  assert.ok(!html.includes('sport-market-quote'));assert.ok(!html.includes('2 種玩法'));
 });
+test('temporary outage shows automatic recovery, expired sign-in shows a separate action',()=>{
+ const outage=render(source(),{error:'載入失敗',errorCode:'source_unavailable'});
+ assert.match(outage,/會自動重試/);
+ assert.match(outage,/立即重試/);
+ assert.doesNotMatch(outage,/sport-market-quote|重新登入/);
+ const expired=render(source(),{error:'請先登入',errorCode:'signin_required'});
+ assert.match(expired,/請先登入/);
+ assert.match(expired,/重新登入/);
+ assert.doesNotMatch(expired,/會自動重試|sport-market-quote/);
+});

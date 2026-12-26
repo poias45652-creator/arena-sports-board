@@ -101,3 +101,29 @@ test('Dec 27 pregame category: the five observed matches pair to the official sc
   assert.equal(market?.quotes.length,3,league+' '+home+' '+away);
  }
 });
+test('member API separates 401/503 from an authenticated response carrying both leagues',async()=>{
+ const ts=(await import('typescript')).default;
+ const {readFileSync}=await import('node:fs');
+ const code=ts.transpileModule(readFileSync('app/api/member-odds/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ let signedIn=false,snapshot=null,reads=0;
+ const modules={
+  '@/lib/member-identity':{memberIdentity:async()=>signedIn},
+  '@/lib/dedicated-super':{dedicatedSnapshot:async()=>{reads++;return snapshot;}}
+ };
+ const route={};
+ new Function('require','exports',code)(key=>modules[key],route);
+ const get=()=>route.GET(new Request('https://test.invalid/api/member-odds'));
+ assert.equal((await get()).status,401);
+ assert.equal(reads,0);
+ signedIn=true;
+ const failure=await get();
+ assert.equal(failure.status,503);
+ assert.equal((await failure.json()).code,'source_unavailable');
+ snapshot=parseDedicatedFeed(feed(board(4000,nbl,kbl)),now);
+ const ok=await get();
+ assert.equal(ok.status,200);
+ assert.match(ok.headers.get('cache-control'),/private, no-store/);
+ const body=await ok.json();
+ assert.deepEqual(body.regionalTzMarkets.map(m=>m.league),['NBL','KBL']);
+ assert.ok(!Object.hasOwn(body,'regionalBasketball'));
+});
