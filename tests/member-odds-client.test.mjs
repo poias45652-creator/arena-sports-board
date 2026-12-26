@@ -28,7 +28,7 @@ test('busy retries are bounded and the next refresh can recover',async()=>{
  await assert.rejects(read(),/資料正在更新/);assert.equal(calls,5);blocked=false;assert.deepEqual(await read(),{games:[]});
 });
 test('MLB-only response is not misreported as connected international odds',()=>{
- assert.throws(()=>scopeMemberOdds({games:[]},'CPBL'),/只回傳美棒/);
+ assert.throws(()=>scopeMemberOdds({games:[]},'CPBL'),e=>e.code==='source_incomplete'&&e.retryable&&/聯盟盤口資料不完整/.test(e.message));
  assert.throws(()=>scopeMemberOdds({internationalGames:[]},'UNKNOWN'),/不支援/);
 });
 test('Safari Load failed retries the shared GET and recovers the unchanged source snapshot',async()=>{
@@ -57,7 +57,7 @@ test('HTTP 502 source authorization and source-format failures are not retried',
   await assert.rejects(read(),error=>!error.retryable&&error.message==='需要重新確認來源');assert.equal(calls,1);
  }
 });
-test('409 recovery preserves the source code and requires a user action to connect or sign in',async t=>{
+test('shared feed preserves 409 codes and only member sign-in may navigate',async t=>{
  const old=globalThis.window,events=[],locations=[];
  globalThis.window={dispatchEvent:event=>events.push(event.type),location:{assign:path=>locations.push(path)}};
  t.after(()=>{globalThis.window=old;});
@@ -67,11 +67,16 @@ test('409 recovery preserves the source code and requires a user action to conne
   assert.equal(calls.length,1);assert.equal(calls[0].options.method,undefined);
  }
  assert.deepEqual(events,[]);assert.deepEqual(locations,[]);
- recoverMemberOdds('not_connected');assert.deepEqual(events,['arena-connect-odds']);
- recoverMemberOdds('source_auth_expired');assert.equal(events.at(-1),'arena-connect-odds');
- recoverMemberOdds('tz_auth_expired');assert.deepEqual(locations,['/login?reason=renew']);
- recoverMemberOdds('super_in_use');assert.equal(events.at(-1),'arena-odds-change');
- assert.equal(memberOddsRecovery('not_connected').summary,'玩法需要重新連接');
+ // This service reads one shared feed. A member cannot renew its source login.
+ for(const code of ['not_connected','source_auth_expired','tz_auth_expired','super_in_use','source_unavailable']){
+  recoverMemberOdds(code);
+  assert.deepEqual(events.splice(0),['arena-odds-change']);
+  assert.deepEqual(locations,[]);
+ }
+ assert.match(memberOddsRecovery('source_unavailable').summary,/自動重試/);
+ recoverMemberOdds('signin_required');
+ assert.deepEqual(locations,['/login']);
+ assert.deepEqual(events,[]);
 });
 test('resuming after a suspended request replaces it without reusing its late response',async t=>{
  let clock=Date.now();t.mock.method(Date,'now',()=>clock);

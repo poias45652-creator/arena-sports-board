@@ -5,6 +5,7 @@ export class MemberOddsError extends Error{
 }
 export function memberOddsRecovery(code:string){
  if(code==='signin_required')return {summary:'請先登入',label:'重新登入',action:'signin'} as const;
+ if(code==='source_unavailable'||code==='source_incomplete')return {summary:'盤口暫時中斷，會自動重試',label:'立即重試',action:'refresh'} as const;
  return {summary:'載入失敗',label:'重新取得玩法',action:'refresh'} as const;
 }
 export function recoverMemberOdds(code:string){
@@ -70,6 +71,6 @@ export const readMemberOdds=createMemberOddsReader();
 export function scopeMemberOdds(data:any,league:string|null){
  if(!league)return data;
  if(!['CPBL','NPB','KBO'].includes(league))throw new Error('不支援的聯盟');
- if(!Array.isArray(data.internationalGames))throw new Error('載入失敗');
+ if(!Array.isArray(data.internationalGames))throw new MemberOddsError('聯盟盤口資料不完整，稍後會自動重試。',true,'source_incomplete');
  return {...data,games:data.internationalGames.filter((g:any)=>g.league===league),internationalGames:undefined,league};
 }

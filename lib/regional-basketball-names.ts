@@ -17,7 +17,7 @@ export const regionalTeams:Record<RegionalLeague,Record<string,string[]>>={
   JJK:['安養正官庄赤紅火箭','安陽正官庄赤紅火箭','安養正官庄赤色火箭','安養正官庄','Anyang Jung Kwan Jang Red Boosters','안양 정관장 레드부스터스'],
   SK:['首爾SK騎士','首爾騎士','Seoul SK Knights','서울 SK 나이츠'],
   DB:['原州DB新世代','原州DB','原州東浦新世代','Wonju DB Promy','원주 DB 프로미'],
-  KOG:['大邱韓國瓦斯飛馬','大邱韓國天然氣公社飛馬','大邱韓國天然氣公社','大邱飛馬','Daegu KOGAS Pegasus','대구 한국가스공사 페가수스'],
+  KOG:['大邱韓國瓦斯飛馬','大邱韓國天然氣公社飛馬','大邱韓國天然氣公社','大邱飛馬','韓國石油公社','Daegu KOGAS Pegasus','대구 한국가스공사 페가수스'],
   LG:['昌原LG獵隼','昌原LG獵鷹','昌原LG','Changwon LG Sakers','창원 LG 세이커스'],
   KT:['水原KT音速彈','水原KT爆音','水原KT音速彈隊','水原KT','Suwon KT Sonicboom','수원 KT 소닉붐'],
   KCC:['釜山KCC宙斯盾','釜山KCC','Busan KCC Egis','부산 KCC 이지스'],

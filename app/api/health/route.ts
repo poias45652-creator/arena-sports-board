@@ -3,7 +3,7 @@ import {dedicatedSnapshot} from '@/lib/dedicated-super';
 let nextProbe=0;
 function checkFeed(){
   const now=Date.now();
-  if(now<nextProbe || now>Date.parse('2026-12-13T08:44:00Z') || !process.env.XZ_S007_READ_KEY)return;
+  if(now<nextProbe || !process.env.XZ_S007_READ_KEY)return;
   nextProbe=now+60000;
   after(async()=>{
     try{
@@ -11,7 +11,13 @@ function checkFeed(){
       if(!snapshot){console.info('S007_RECEIVER unavailable');return;}
       const games=[...snapshot.games,...(snapshot.internationalGames??[]),...(snapshot.sportGames??[])];
       const open=games.filter(g=>!g.live&&g.markets.some((m:any)=>m.quotes.some((q:any)=>q.primary)));
-      console.info('S007_RECEIVER',JSON.stringify({fetchedAt:snapshot.fetchedAt,matched:games.length,open:open.length,football:open.filter(g=>g.league==='FOOTBALL').length,nba:open.filter(g=>g.league==='NBA').length}));
+      const regional=(snapshot.regionalTzMarkets??[]).filter(m=>m.current);
+      // Log only public fixture IDs and coverage, never prices, credentials or member data.
+      const fixtures=regional.slice(0,16).map(m=>[m.league,m.home,m.away,m.startsAt,m.checkedAt,m.quotes.map(q=>q.kind)]);
+      console.info('S007_RECEIVER',JSON.stringify({fetchedAt:snapshot.fetchedAt,matched:games.length,open:open.length,
+        football:open.filter(g=>g.league==='FOOTBALL').length,nba:open.filter(g=>g.league==='NBA').length,
+        nbl:regional.filter(m=>m.league==='NBL').length,kbl:regional.filter(m=>m.league==='KBL').length,fixtures}));
+      nextProbe=Date.now()+300000;
     }catch{console.info('S007_RECEIVER failed');}
   });
 }

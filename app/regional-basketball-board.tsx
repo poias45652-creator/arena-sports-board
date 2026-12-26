@@ -4,6 +4,7 @@ import {createPortal} from 'react-dom';
 import {FRONT_VIEWS} from '@/lib/sport-navigation';
 import {useSuperWorkspace} from './super-workspace';
 import {useSource} from './use-source';
+import {memberOddsRecovery} from '@/lib/member-odds-client';
 import type {SuperSnapshot} from '@/lib/super007';
 
 type Picks={active:boolean;date:string;rows:{label:string}[]};
@@ -15,10 +16,10 @@ export default function RegionalBasketballBoard({league,onViewChange,admin=false
   const sendOdds=()=>{
     const source=odds.data?.regionalTzMarkets;
     const markets=source?.filter(row=>row.league===league)??[];
-    const message=odds.error?'載入失敗':source?'':odds.loading?'正在讀取盤口。':'尚無盤口資料。';
+    const message=odds.error?memberOddsRecovery(odds.errorCode).summary:source?'':odds.loading?'正在讀取盤口。':'尚無盤口資料。';
     frame.current?.contentWindow?.postMessage({type:'basketball-tz-markets',markets,message},location.origin);
   };
-  useEffect(sendOdds,[odds.data,odds.error,odds.loading,league]);
+  useEffect(sendOdds,[odds.data,odds.error,odds.errorCode,odds.loading,league]);
   useEffect(()=>{
     const send=(type:string)=>frame.current?.contentWindow?.postMessage({type,search:location.search,hash:location.hash},location.origin);
     const back=()=>send('basketball-history'),refresh=()=>send('basketball-refresh'),assistant=()=>send('basketball-assistant');
