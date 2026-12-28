@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {moduleUrl} from './profile-loader.mjs';
-import {marketFor} from '../public/regional-basketball/analysis-ui.js';
+import {initialAnalysisDay,marketFor} from '../public/regional-basketball/analysis-ui.js';
 import {marketCards} from '../public/regional-basketball/market-cards.js';
 const {parseDedicatedFeed,dedicatedSnapshot}=await import(moduleUrl('lib/dedicated-super.ts'));
 const now=Date.parse('2026-12-26T15:50:00Z');
@@ -106,16 +106,28 @@ test('member API separates 401/503 from an authenticated response carrying both 
  const {readFileSync}=await import('node:fs');
  const code=ts.transpileModule(readFileSync('app/api/member-odds/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  let signedIn=false,snapshot=null,reads=0;
+ const captures=[];
  const modules={
+  'next/server':{after:fn=>fn()},
+  '@/db':{getRawDb:()=>({})},
+  '@/server/regional-basketball/market-archive.mjs':{
+    archivedPrices:async(_db,league,day)=>[league,day],
+    saveRegionalPrices:async(_db,markets)=>captures.push(markets.length)
+  },
   '@/lib/member-identity':{memberIdentity:async()=>signedIn},
   '@/lib/dedicated-super':{dedicatedSnapshot:async()=>{reads++;return snapshot;}}
  };
  const route={};
  new Function('require','exports',code)(key=>modules[key],route);
- const get=()=>route.GET(new Request('https://test.invalid/api/member-odds'));
+ const get=(query='')=>route.GET(new Request('https://test.invalid/api/member-odds'+query));
+ const archive='?archive=NBL&date=2026-12-28';
+ assert.equal((await get(archive)).status,401);
  assert.equal((await get()).status,401);
  assert.equal(reads,0);
  signedIn=true;
+ assert.equal((await get('?archive=NBA&date=2026-12-28')).status,400);
+ assert.deepEqual(await (await get(archive)).json(),['NBL','2026-12-28']);
+ assert.equal(reads,0);
  const failure=await get();
  assert.equal(failure.status,503);
  assert.equal((await failure.json()).code,'source_unavailable');
@@ -126,4 +138,79 @@ test('member API separates 401/503 from an authenticated response carrying both 
  const body=await ok.json();
  assert.deepEqual(body.regionalTzMarkets.map(m=>m.league),['NBL','KBL']);
  assert.ok(!Object.hasOwn(body,'regionalBasketball'));
+ assert.deepEqual(captures,[2]);
+});
+
+import {snapshot as seasonAsset} from '../server/regional-basketball/archive.mjs';
+import {incomingPrices,archivedPrices} from '../server/regional-basketball/market-archive.mjs';
+
+test('Dec 29 schedule uses live league identities, automatic dates and per-play archives',async t=>{
+ const now=Date.parse('2026-12-28T19:40:00+08:00');
+ const clock=t.mock.method(Date,'now',()=>now);
+ const data=[
+  ['NBL','澳洲國家籃球聯賽','悉尼國王','墨爾本聯隊','16:30','SYD','MEL'],
+  ['KBL','韓國籃球聯賽','安陽正官庄赤紅火箭','昌原LG獵隼','18:00','JJK','LG']
+ ];
+ const rows=data.map(([,league,h,a,time],i)=>{
+  const row=fixture(league,100+i,h,a,time);
+  row.Team[0].ScheduleTimeStr='2026/12/29 '+time+':00';
+  for(const wager of row.Team[0].Wager)wager.WagerGrpID=i===0?10:0;
+  return row;
+ });
+ const raw=feed(board(10000,...rows,fixture('土耳其TKBL女子',103,'原州DB','水原KT','18:00'),
+      fixture('澳洲女子國家籃球聯賽',104,'悉尼國王','墨爾本聯隊','16:30')));
+ raw.fetchedAt=new Date(now-20000).toISOString();
+ raw.regionalBasketball.fetchedAt=new Date(now-10000).toISOString();
+ const {regionalStatus,regionalTzMarkets:live}=parseDedicatedFeed(raw,now);
+ assert.deepEqual(regionalStatus,{checkedAt:raw.regionalBasketball.fetchedAt,NBL:1,KBL:1});
+ assert.equal(live.length,2);
+ assert.equal(incomingPrices(live,now).length,6);
+ assert.deepEqual(incomingPrices([...live,...live],now),[]);
+ assert.deepEqual(incomingPrices(live,now+120000),[]);
+ for(const [league,,,,time,home,away] of data){
+  clock.mock.mockImplementation(()=>now);
+  const all=await seasonAsset('/data/'+league.toLowerCase()+'-team-games.json');
+  const s={league,all,tzMarkets:live,view:'analysis',info:{teams:[]}};
+  const g=all.find(x=>x.date==='2026-12-29'&&x.time===time&&x.home===home&&x.away===away);
+  assert.ok(g);
+  assert.equal(initialAnalysisDay(s,'2026-12-28'),g.date);
+  assert.equal(initialAnalysisDay({...s,tzMarkets:[]},'2026-12-28'),g.date);
+  assert.equal(initialAnalysisDay({...s,datePinned:true},'2026-12-28'),'2026-12-28');
+  assert.equal(initialAnalysisDay({...s,view:'live'},'2026-12-28'),'2026-12-28');
+  const m=marketFor(s,g);
+  assert.deepEqual(m.quotes.map(q=>q.kind),['spread','total','moneyline']);
+  assert.equal(marketFor(s,{...g,home:away,away:home}),null);
+  const tip=Date.parse(m.startsAt);
+  const fakeDb={prepare:()=>({bind:()=>({all:async()=>({results:incomingPrices([m],now)
+   .map(r=>({...r,price:JSON.stringify({...r.quote,privateField:42})}))})})})};
+  assert.deepEqual(await archivedPrices(fakeDb,league,g.date,tip-1),[]);
+  const saved=await archivedPrices(fakeDb,league,g.date,tip+500);
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].current,false);
+  assert.ok(!JSON.stringify(saved).includes('privateField'));
+  const state={...s,tzMarkets:[],priceArchive:saved};
+  assert.equal(marketFor(state,g),null);
+  clock.mock.mockImplementation(()=>tip+500);
+  const past=marketFor(state,{...g,status:'in_progress'});
+  assert.equal(past.quotes.length,3);
+  const html=marketCards(state,g,{ready:false},past,past.quotes);
+  assert.equal(html.match(/賽前存檔/g).length,3);
+  assert.equal(html.match(/class="sport-market-option"/g).length,6);
+  assert.deepEqual(await archivedPrices(fakeDb,league,g.date,tip+2*86400000),[]);
+  assert.deepEqual(incomingPrices(saved,now),[]);
+ }
+});
+test('a broken KBL view does not drop NBL, and a matching event number in another league is independent',()=>{
+ const malformed=structuredClone(kbl);
+ malformed.Team[0].Wager=null;
+ for(const bad of [[kbl,kbl],[malformed]]){
+  const result=parseDedicatedFeed(feed(board(1000,nbl,...bad)),now);
+  assert.deepEqual(result.regionalTzMarkets.map(m=>m.league),['NBL']);
+  assert.equal(result.regionalStatus.KBL,null);
+  assert.equal(result.regionalStatus.NBL,1);
+ }
+ const overlapping=structuredClone(kbl);
+ overlapping.Team[0].EvtID=nbl.Team[0].EvtID;
+ const both=parseDedicatedFeed(feed(board(1000,nbl),overlapping),now);
+ assert.deepEqual(both.regionalTzMarkets.map(m=>m.league),['NBL','KBL']);
 });

@@ -115,7 +115,7 @@ export function hrFootballSourceCoverage(categories:any[]){
 }
 
 let lastBasketballShapeLoggedAt=0,lastSportPairingLoggedAt=0,lastBaseballShapeLoggedAt=0;
-function basketballLeague(name:string){
+export function basketballLeague(name:string){
  if(/^NBA\b/i.test(name))return 'NBA';
  if(/^WNBA\b/i.test(name))return 'WNBA';
  if(/^(?:澳洲國家籃球聯賽|NBL(?:\s*澳洲(?:國家籃球聯賽|職籃))?)$/i.test(name))return 'NBL';

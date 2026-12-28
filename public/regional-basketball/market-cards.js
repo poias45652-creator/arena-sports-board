@@ -14,7 +14,9 @@ function outcomeHtml(result) {
 
 export function marketCards(s, g, model, market, quotes) {
   if (!quotes.length) {
-    const reason = s.tzMessage || (stamp(g) <= Date.now() ? '此場沒有已核實的賽前盤口存檔。' : '此場暫無可配對的全場盤口。');
+    const reason = stamp(g) <= Date.now()
+      ? (s.archiveError ? '賽前盤口紀錄讀取中斷，請稍後重試。' : '此場沒有已核實的賽前盤口存檔。')
+      : s.tzMessage || '此場暫無可配對的全場盤口。';
     return '<p class="sport-markets sport-market-pending">' + e(reason) + '</p>';
   }
   const grid = model.ready ? {
@@ -38,8 +40,9 @@ export function marketCards(s, g, model, market, quotes) {
       return '<div class="sport-market-option" data-side="' + side + '"><div class="sport-market-option-heading"><strong class="sport-market-team">' +
         title + '</strong><strong class="sport-market-quote">' + (quote.labels[i] ? e(quote.labels[i]) + ' ' : '') + '@' + odds + '</strong></div>' + result + '</div>';
     });
+    const saved=market.current===false && quote.checkedAt ? '<small>賽前存檔・'+e(timeTW(quote.checkedAt))+'</small>' : '';
     return '<div class="sport-market-block" data-market="' + quote.kind + '"><div class="sport-market-heading"><strong>' + labels[quote.kind] +
-      '</strong></div><div class="sport-market-options' + (quote.kind === 'moneyline' ? ' sport-market-moneyline' : '') + '">' + cards.join('') + '</div></div>';
+      '</strong>'+saved+'</div><div class="sport-market-options' + (quote.kind === 'moneyline' ? ' sport-market-moneyline' : '') + '">' + cards.join('') + '</div></div>';
   });
   const basis = model.replay && model.ready ? '<p class="sport-market-pending">歷史回算・採聯盟預設權重與比賽日前的技術統計，未計入賽前預測命中紀錄。</p>' : '';
   const timing = stamp(g) <= Date.now() ? '存檔盤口' : '賽前盤口';

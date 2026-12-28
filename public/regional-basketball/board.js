@@ -5,7 +5,7 @@ import {$,e,shift,today,validDay,key,stamp,timeTW,readStore,writeStore,getJson,t
 import {assistantPanel} from './assistant.js';
 import {overview,liveCenter,regionalCourtModel} from './live-ui.js';
 import {teamProfile,playerProfile,teams,standings} from './profiles.js';
-import {analysis,weightsForm,storeWeights,singleGameRecommendations} from './analysis-ui.js';
+import {analysis,weightsForm,storeWeights,singleGameRecommendations,initialAnalysisDay} from './analysis-ui.js';
 const nav={overview:'概覽',live:'即時比分',analysis:'賽前分析',standings:'戰績排名',teams:'球隊一覽'};
 const s={admin:document.body.dataset.admin==='true',projections:new Map(),saved:{},version:0,boxSide:'away',boxMore:false,playPeriod:'all',playLimit:60,filter:'all',asyncId:0,detailBusy:false};
 const memo=new Map(),cacheFetch=(url)=>{if(!memo.has(url))memo.set(url,getJson(url).catch(err=>{memo.delete(url);throw err}));return memo.get(url);};
@@ -17,13 +17,14 @@ const modal=$('modal');
 function adoptRoute(){
  const p=new URLSearchParams(location.search);s.league=p.get('league')==='KBL'?'KBL':'NBL';s.reference=false;const route=p.get('view');s.view=route==='games'?'live':Object.hasOwn(nav,route)?route:'overview';
  if(s.reference)s.view='teams';
+ s.datePinned=validDay(p.get('date'))||!!location.hash;
  s.date=validDay(p.get('date'))?p.get('date'):today();s.selected=p.get('game')||'';s.teamCode=p.get('team')||'';s.playerId=p.get('player')||'';s.teamView=p.get('section')||'summary';
  s.playerTab=['overview','history','games'].includes(p.get('tab'))?p.get('tab'):'overview';s.playerYear=p.get('year')||'';s.playerRecord=p.get('range')||'';
  s.venue=p.get('venue')||'all';s.teamYear=p.get('teamYear')||'';s.teamPhase=p.get('teamPhase')||2;s.teamLimit=p.get('limit')||0;
  s.rankSeason=Number(p.get('season'))||null;s.phase=[1,2,3].includes(Number(p.get('phase')))?Number(p.get('phase')):2;s.filter='all';
 }
 function route(){
- const p=new URLSearchParams({league:s.league,view:s.view});if(s.admin)p.set('admin','1');if(s.date!==today())p.set('date',s.date);if(s.selected&&['live','analysis'].includes(s.view))p.set('game',s.selected);
+ const p=new URLSearchParams({league:s.league,view:s.view});if(s.admin)p.set('admin','1');if(s.date!==today()||s.datePinned&&s.view==='analysis')p.set('date',s.date);if(s.selected&&['live','analysis'].includes(s.view))p.set('game',s.selected);
  if(s.teamCode){p.set('team',s.teamCode);p.set('section',s.teamView);if(s.playerId)p.set('player',s.playerId);}
  if(s.playerId){if(s.playerTab!=='overview')p.set('tab',s.playerTab);if(s.playerYear)p.set('year',s.playerYear);if(s.playerRecord)p.set('range',s.playerRecord);}
  if(s.teamCode&&!s.playerId){if(s.teamYear)p.set('teamYear',s.teamYear);if(s.teamPhase!=2)p.set('teamPhase',s.teamPhase);if(s.venue&&s.venue!=='all')p.set('venue',s.venue);if(s.teamLimit>0)p.set('limit',s.teamLimit);}
@@ -103,6 +104,7 @@ window.addEventListener('message',event=>{
 function modalBody(html){modal.innerHTML=html;if(!modal.open)modal.showModal();modal.querySelector('.close')?.focus();}
 async function loadLeague(){
  const id=++token;++refreshToken;++detailsToken;++rankToken;
+ s.priceArchive=[];s.archiveError=false;
  s.busy=true;s.fallback=null;s.info=s.catalog[s.league];const lc=s.league.toLowerCase();
  s.seasonEnd=Number(s.info.season.slice(0,4))+(s.league==='WNBA'?0:1);s.rankSeason=s.rankSeason||s.seasonEnd;s.currentRanking=s.info.standings;s.ranking=s.currentRanking;s.rankLabel='已保存排名';s.rankNote='';s.rankSeries=[];s.rankBusy=false;s.detail=null;s.detailBusy=false;s.detailError=false;s.detailKey='';s.isLive=false;s.notice='';
  s.all=[...s.info.games];s.rosterTimes={};s.rosterTimestamps={};s.playerTimes={};s.peopleIndex={};s.playerFiles={};s.playerFileLoading=new Set();s.teamGames=[];s.extras={};s.aliases={};s.rankArchive={};s.detailIndex={};s.jumped=false;s.activeRosterSeason=s.info.season;s.rostersLoaded=false;s.rosters={};s.boxes=[];s.context={markets:[],injuries:[]};s.frozen={};s.archived={};s.busy=true;s.asOf=s.info.asOf?.length>10?s.info.asOf:'2026-11-07T00:00:00+08:00';s.archiveDate=s.all.some(g=>g.date===s.date);s.baseAsOf=s.asOf;s.baseRankAsOf=s.info.standingsThrough||s.asOf;s.projections.clear();s.teamCode=teamFor(s,s.teamCode)?s.teamCode:'';s.boxMore=false;s.version++;contextTime=0;historyTime=0;extraContext=null;
@@ -116,6 +118,7 @@ async function loadLeague(){
  s.all=merge(s.all,s.teamGames.filter(g=>g.season===s.seasonEnd));
 
  s.all=merge(s.all,Object.values(s.detailIndex).map(g=>({...g,officialId:g.officialId||g.id})));
+ s.date=initialAnalysisDay(s,s.date);
  const stage=s.rankArchive?.[s.rankSeason]?.[s.phase];
  if(stage){s.ranking=stage.rows;s.rankLabel='更新 '+timeTW(stage.asOf);s.rankSeries=stage.series||[];}
  const f=s.fallback.feeds?.[s.date];if(f?.asOf){s.asOf=f.asOf;s.baseAsOf=f.asOf;}
@@ -257,10 +260,24 @@ async function loadForecasts(id,day){
   if(rows.length){s.version++;paint();}
  }catch{/* A saved local forecast or labelled replay remains available offline. */}
 }
+async function loadPrices(id,day){
+ if(document.body.dataset.viewer==='true'||![today(),shift(today(),-1)].includes(day)||
+    !s.all.some(g=>g.date===day&&stamp(g)<=Date.now()))return;
+ try{
+  const rows=await getJson('/api/member-odds?'+new URLSearchParams({archive:s.league,date:day}));
+  if(id!==token||s.date!==day||!Array.isArray(rows))return;
+  s.priceArchive=rows;s.archiveError=false;
+ }catch{
+  if(id!==token||s.date!==day)return;
+  s.archiveError=true;
+ }
+ if(s.view==='analysis')paint();
+}
 async function refresh(){
  if(s.reference||!s.fallback)return;
  const n=++refreshToken,id=token,day=s.date;s.busy=true;
  loadForecasts(id,day);
+ loadPrices(id,day);
  const fallback=s.fallback.feeds?.[day];
  if(fallback&&!s.isLive){s.asOf=fallback.asOf;s.archiveDate=true;}
  if(s.view==='standings')rank();if(s.teamCode){roster(s.teamCode);if(s.playerId)playerLog(s.playerId,s.teamCode);}
@@ -277,6 +294,7 @@ async function refresh(){
 }
 function setDate(value){
  if(!validDay(value)||value<shift(today(),-365)||value>shift(today(),365))return;
+ s.datePinned=true;s.priceArchive=[];s.archiveError=false;
  ++detailsToken;s.date=value;s.selected='';s.detail=null;s.detailKey='';s.filter='all';s.isLive=false;s.busy=true;s.archiveDate=s.all.some(g=>g.date===value);s.asOf=s.fallback.feeds?.[value]?.asOf||s.baseAsOf;s.notice='';s.playPeriod='all';s.playLimit=60;s.boxSide='away';historyTime=0;route();paint();loadDetail();refresh();
 }
 async function nextDay(){

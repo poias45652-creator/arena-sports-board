@@ -1,4 +1,4 @@
-import {parseHrGameDetail} from './hr9988';
+import {basketballLeague,parseHrGameDetail} from './hr9988';
 import {regionalTzMarkets} from './regional-tz-markets';
 import type {SuperSnapshot} from './super007';
 
@@ -12,28 +12,45 @@ function fresh(at:string,now:number){
 function regionalRows(board:SuperSnapshot){
  return (board.sportGames??[]).filter(g=>g.league==='NBL'||g.league==='KBL');
 }
-function basketball(main:SuperSnapshot,extra:{fetchedAt:string}|undefined,now:number){
- if(!extra||!fresh(extra.fetchedAt,now))return regionalTzMarkets(main);
- let detail:SuperSnapshot;
- try{detail=parseHrGameDetail(extra,extra.fetchedAt);}
- catch{
-  // A changed secondary category must not take football or the main board down.
-  console.warn('S007_BASKETBALL_INVALID');
-  return regionalTzMarkets(main);
+function basketball(main:SuperSnapshot,extra:{fetchedAt:string;data?:unknown}|undefined,now:number,status:NonNullable<SuperSnapshot['regionalStatus']>){
+ if(!extra||!fresh(extra.fetchedAt,now)||!Array.isArray(extra.data))return regionalTzMarkets(main);
+ const groups:{NBL:unknown[];KBL:unknown[]}={NBL:[],KBL:[]};
+ for(const category of extra.data){
+  if(category?.CatID!==102||!Array.isArray(category.Items?.List))return regionalTzMarkets(main);
+  for(const row of category.Items.List){
+   const league=basketballLeague(String(row?.LeagueNameStr??'').trim());
+   if(league==='NBL'||league==='KBL')groups[league].push(row);
+  }
  }
- // A newer closed primary also supersedes an older open quote. Keep each
- // view's own timestamp, and never apply it to the other sports.
- const [newer,older]=Date.parse(detail.fetchedAt)>=Date.parse(main.fetchedAt)?[detail,main]:[main,detail];
- const seen=new Set(regionalRows(newer).map(row=>row.id));
- const remaining=regionalRows(older).filter(row=>!seen.has(row.id));
- return [...regionalTzMarkets(newer),...regionalTzMarkets({...older,sportGames:remaining})];
+ status.checkedAt=extra.fetchedAt;
+ const mainRows=regionalRows(main);
+ return (['NBL','KBL'] as const).flatMap(league=>{
+  const hot={...main,sportGames:mainRows.filter(g=>g.league===league)};
+  if(!groups[league].length)return regionalTzMarkets(hot);
+  let detail:SuperSnapshot;
+  // Duplicate or malformed data from one league must not interrupt the other.
+  try{
+   detail=parseHrGameDetail({...extra,data:[{CatID:102,Items:{List:groups[league]}}]},extra.fetchedAt);
+   status[league]=detail.sportGames?.length??0;
+  }catch{
+   status[league]=null;
+   console.warn('S007_BASKETBALL_INVALID',league);
+   return Date.parse(main.fetchedAt)>Date.parse(extra.fetchedAt)?regionalTzMarkets(hot):[];
+  }
+  // A newer closed price supersedes an older open price. Event IDs are league-scoped.
+  const [newer,older]=Date.parse(detail.fetchedAt)>=Date.parse(hot.fetchedAt)?[detail,hot]:[hot,detail];
+  const seen=new Set(regionalRows(newer).map(row=>row.id));
+  const remaining=regionalRows(older).filter(row=>!seen.has(row.id));
+  return [...regionalTzMarkets(newer),...regionalTzMarkets({...older,sportGames:remaining})];
+ });
 }
 export function parseDedicatedFeed(data:{fetchedAt:string;regionalBasketball?:{fetchedAt:string}},now=Date.now()):SuperSnapshot|null{
  if(!data||!fresh(data.fetchedAt,now))return null;
  const parsed=parseHrGameDetail(data,data.fetchedAt);
- const markets=basketball(parsed,data.regionalBasketball,now).filter(m=>Date.parse(m.startsAt)>now);
+ const regionalStatus:NonNullable<SuperSnapshot['regionalStatus']>={checkedAt:null,NBL:0,KBL:0};
+ const markets=basketball(parsed,data.regionalBasketball,now,regionalStatus).filter(m=>Date.parse(m.startsAt)>now);
  if(!markets.length&&![...parsed.games,...(parsed.internationalGames||[]),...(parsed.sportGames||[])].some(g=>!g.live&&g.markets.some((m:any)=>m.quotes.some((q:any)=>q.primary))))return null;
- return {...parsed,source:'Super007',regionalTzMarkets:markets};
+ return {...parsed,source:'Super007',regionalTzMarkets:markets,regionalStatus};
 }
 async function read():Promise<SuperSnapshot|null>{
  const key=process.env.XZ_S007_READ_KEY;
@@ -62,7 +79,8 @@ export async function dedicatedSnapshot(){
  const now=Date.now();
  if(now<nextCheck&&!cached)return null;
  if(now<nextCheck&&cached&&fresh(cached.fetchedAt,now)){
-  return {...cached,regionalTzMarkets:cached.regionalTzMarkets?.filter(m=>fresh(m.checkedAt,now)&&Date.parse(m.startsAt)>now)};
+  return {...cached,regionalStatus:cached.regionalStatus?.checkedAt&&fresh(cached.regionalStatus.checkedAt,now)?cached.regionalStatus:undefined,
+   regionalTzMarkets:cached.regionalTzMarkets?.filter(m=>fresh(m.checkedAt,now)&&Date.parse(m.startsAt)>now)};
  }
  if(!pending)pending=read().then(d=>{
   cached=d;

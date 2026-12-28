@@ -1,5 +1,6 @@
 import {after} from 'next/server';
 import {dedicatedSnapshot} from '@/lib/dedicated-super';
+import {saveRegionalPrices} from '@/server/regional-basketball/market-archive.mjs';
 let nextProbe=0;
 function checkFeed(){
   const now=Date.now();
@@ -16,8 +17,11 @@ function checkFeed(){
       const fixtures=regional.slice(0,16).map(m=>[m.league,m.home,m.away,m.startsAt,m.checkedAt,m.quotes.map(q=>q.kind)]);
       console.info('S007_RECEIVER',JSON.stringify({fetchedAt:snapshot.fetchedAt,matched:games.length,open:open.length,
         football:open.filter(g=>g.league==='FOOTBALL').length,nba:open.filter(g=>g.league==='NBA').length,
-        nbl:regional.filter(m=>m.league==='NBL').length,kbl:regional.filter(m=>m.league==='KBL').length,fixtures}));
+        nbl:regional.filter(m=>m.league==='NBL').length,kbl:regional.filter(m=>m.league==='KBL').length,
+        regionalStatus:snapshot.regionalStatus,fixtures}));
       nextProbe=Date.now()+300000;
+      if(regional.length)await saveRegionalPrices(getRawDb(),regional)
+        .catch(()=>console.warn('S007_ARCHIVE_UNAVAILABLE'));
     }catch{console.info('S007_RECEIVER failed');}
   });
 }

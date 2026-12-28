@@ -321,3 +321,15 @@ CREATE TABLE IF NOT EXISTS xz_staff_sessions (
 CREATE TABLE IF NOT EXISTS xz_staff_attempts (
  bucket bigint PRIMARY KEY, attempts integer NOT NULL
 );
+
+-- Last verified, open pregame quote for each regional full-game market.
+CREATE TABLE IF NOT EXISTS regional_pregame_prices (
+  league text NOT NULL CHECK (league IN ('NBL','KBL')),
+  home text NOT NULL,
+  away text NOT NULL CHECK (away <> home),
+  tip timestamptz NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('spread','total','moneyline')),
+  observed timestamptz NOT NULL CHECK (observed < tip),
+  quote jsonb NOT NULL,
+  PRIMARY KEY (league,tip,home,away,kind)
+);

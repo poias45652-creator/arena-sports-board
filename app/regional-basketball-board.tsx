@@ -16,7 +16,11 @@ export default function RegionalBasketballBoard({league,onViewChange,admin=false
   const sendOdds=()=>{
     const source=odds.data?.regionalTzMarkets;
     const markets=source?.filter(row=>row.league===league)??[];
-    const message=odds.error?memberOddsRecovery(odds.errorCode).summary:source?'':odds.loading?'正在讀取盤口。':'尚無盤口資料。';
+    const status=odds.data?.regionalStatus;
+    const message=odds.error?memberOddsRecovery(odds.errorCode).summary:
+      !source?(odds.loading?'正在讀取盤口。':'尚無盤口資料。'):
+      !status?.checkedAt||status[league]===null?'聯盟盤口同步中，稍後會自動重試。':
+      !status[league]&&!markets.length?'目前未收到'+league+' 男籃賽前盤口，開盤後會自動更新。':'';
     frame.current?.contentWindow?.postMessage({type:'basketball-tz-markets',markets,message},location.origin);
   };
   useEffect(sendOdds,[odds.data,odds.error,odds.errorCode,odds.loading,league]);

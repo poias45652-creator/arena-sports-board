@@ -66,13 +66,24 @@ export function marketFor(s,g){
  const tip=stamp(g),now=Date.now();
  if(g.timeConfirmed===false||!g.time||!Number.isFinite(tip)||['cancelled','postponed'].includes(g.status))return null;
  const archived=now>=tip;
- const hits=(s.tzMarkets||[]).filter(m=>{
+ const eligible=m=>{
    const seen=Date.parse(m.checkedAt),start=Date.parse(m.startsAt);
    return m.source==='tz'&&m.league===s.league&&m.home===g.home&&m.away===g.away&&
      Math.abs(start-tip)<=600000&&seen<Math.min(start,tip)&&seen<=now&&
      (archived?now>=start:m.current&&now<start&&now-seen<150000&&['scheduled','fixture'].includes(g.status));
- });
+ };
+ // Never replace an upcoming price with a closed one. After tip-off a
+ // verified archive can also survive a feed outage or a page reload.
+ const saved=archived?(s.priceArchive||[]).filter(m=>m.current===false&&eligible(m)):[];
+ const hits=saved.length?saved:(s.tzMarkets||[]).filter(eligible);
  return hits.length===1?hits[0]:null;
+}
+export function initialAnalysisDay(s,day){
+ if(s.view!=='analysis'||s.datePinned||s.selected||s.teamCode||s.playerId)return day;
+ const now=Date.now(),upcoming=s.all.filter(g=>g.time&&g.timeConfirmed!==false&&
+  ['scheduled','fixture'].includes(g.status)&&stamp(g)>now&&stamp(g)<=now+21*86400000)
+  .sort((a,b)=>stamp(a)-stamp(b));
+ return (upcoming.find(g=>marketFor(s,g)?.quotes?.length)||upcoming[0])?.date||day;
 }
 function numbers(r){
  if(!r.ready)return '<div class="nba-analysis-heading"><span>賽前預測</span></div><p class="basketball-empty">'+e(r.reason||'因分析資料不足無法分析')+'</p>';
